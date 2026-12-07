@@ -1,0 +1,22 @@
+{
+  "workload_1": {
+    "name": "Workload 1 — Persistência e Mutação Mista (2 Processos)",
+    "total_ops": 1000,
+    "elapsed_ms": 725.54,
+    "throughput_ops_sec": 1378.3,
+    "data_log_kb": 36.06,
+    "index_db_kb": 2052.0,
+    "peak_ram_kb": 561.86,
+    "verify_status": "PASS (ok)"
+  },
+  "workload_2": {
+    "name": "Workload 2 — Volume Variável (64 B a 8 KB) e Limite de RAM",
+    "total_ops": 4000,
+    "elapsed_ms": 1645.12,
+    "throughput_ops_sec": 2431.4,
+    "data_log_kb": 6919.93,
+    "index_db_kb": 2052.0,
+    "peak_ram_kb": 575.01,
+    "verify_status": "PASS (ok)"
+  }
+}

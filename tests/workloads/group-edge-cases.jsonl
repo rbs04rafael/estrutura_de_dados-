@@ -1,0 +1,12 @@
+{"id":1,"op":"put","key":0,"value":""}
+{"id":2,"op":"get","key":0}
+{"id":3,"op":"put","key":0,"value":"chave-zero-atualizada"}
+{"id":4,"op":"get","key":0}
+{"id":5,"op":"put","key":18446744073709551615,"value":"uint64-maximo-ok"}
+{"id":6,"op":"get","key":18446744073709551615}
+{"id":7,"op":"put","key":42,"value":"Estrutura de Dados II — UTF-8 🚀"}
+{"id":8,"op":"get","key":42}
+{"id":9,"op":"delete","key":777777}
+{"id":10,"op":"delete","key":42}
+{"id":11,"op":"get","key":42}
+{"id":12,"op":"verify"}

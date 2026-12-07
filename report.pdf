@@ -1,0 +1,384 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+5 0 obj
+<< /Length 9819 >>
+stream
+0.100 0.230 0.440 rg
+46.00 745.89 503.28 58.00 re f
+BT /F1 8.80 Tf 0.820 0.890 0.980 rg 58.00 787.89 Td (Estrutura de Dados II \227 Trabalho Semestral \(2026.2\) \227 UFRRJ) Tj ET
+BT /F2 14.20 Tf 1.000 1.000 1.000 rg 58.00 770.89 Td (Persistent Storage Engine em Mem\363ria Secund\341ria) Tj ET
+BT /F1 9.00 Tf 0.880 0.930 1.000 rg 58.00 755.89 Td (\315ndice Hash Paginado em Disco \(4 KB\) + Data Log Append-Only com Checksums CRC32) Tj ET
+0.110 0.260 0.480 rg
+46.00 720.89 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 723.89 Td (1. Vis\343o Geral e Arquitetura do Motor) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 718.89 m 549.28 718.89 l S
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 706.39 Td (Este trabalho apresenta um mecanismo de armazenamento persistente chave-valor desenvolvido do zero em Python 3) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 693.79 Td (\(utilizando exclusivamente m\363dulos nativos de manipula\347\343o bin\341ria como struct, os, io e zlib, sem qualquer SGBD ou) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 681.19 Td (biblioteca externa\). O motor processa chaves inteiras sem sinal de 64 bits \(uint64\) e valores UTF-8 de tamanho vari\341vel) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 668.59 Td (por meio das opera\347\365es PUT, GET, DELETE e VERIFY no protocolo JSONL.) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 651.49 Td (Para atender estritamente \340 restri\347\343o de operar sobre conjuntos de dados maiores que a mem\363ria RAM dispon\355vel, o) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 638.89 Td (projeto descarta dicion\341rios residentes em mem\363ria principal e divide a persist\352ncia em dois arquivos bin\341rios) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 626.29 Td (cooperativos: um \355ndice hash paginado em blocos fixos de 4 KB \(index.db\) e um registro sequencial append-only de) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 613.69 Td (valores \(data.log\). Dessa forma, cada opera\347\343o aloca apenas uma p\341gina de 4 KB e o buffer da linha corrente, mantendo) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 601.09 Td (o consumo de RAM constante O\(1\).) Tj ET
+0.970 0.980 1.000 rg
+0.750 0.810 0.900 RG
+0.70 w
+46.00 521.99 503.28 58.00 re B
+0.200 0.360 0.600 rg
+56.00 555.99 108.00 16.00 re f
+BT /F2 8.20 Tf 1.000 1.000 1.000 rg 62.00 560.99 Td (1. CLI JSONL) Tj ET
+1.000 1.000 1.000 rg
+0.200 0.360 0.600 RG
+56.00 533.99 108.00 22.00 re B
+BT /F1 7.60 Tf 0.150 0.180 0.220 rg 61.00 541.99 Td (Streaming 1 linha/vez) Tj ET
+0.140 0.420 0.380 rg
+184.00 555.99 112.00 16.00 re f
+BT /F2 8.20 Tf 1.000 1.000 1.000 rg 190.00 560.99 Td (2. StorageEngine) Tj ET
+1.000 1.000 1.000 rg
+0.140 0.420 0.380 RG
+184.00 533.99 112.00 22.00 re B
+BT /F1 7.60 Tf 0.150 0.180 0.220 rg 189.00 541.99 Td (PUT | GET | DEL | VERIFY) Tj ET
+0.480 0.300 0.120 rg
+316.00 555.99 108.00 16.00 re f
+BT /F2 8.20 Tf 1.000 1.000 1.000 rg 322.00 560.99 Td (3. index.db) Tj ET
+1.000 1.000 1.000 rg
+0.480 0.300 0.120 RG
+316.00 533.99 108.00 22.00 re B
+BT /F1 7.60 Tf 0.150 0.180 0.220 rg 321.00 541.99 Td (Hash Paginado \(4 KB\)) Tj ET
+0.450 0.180 0.280 rg
+442.00 555.99 97.00 16.00 re f
+BT /F2 8.20 Tf 1.000 1.000 1.000 rg 448.00 560.99 Td (4. data.log) Tj ET
+1.000 1.000 1.000 rg
+0.450 0.180 0.280 RG
+442.00 533.99 97.00 22.00 re B
+BT /F1 7.60 Tf 0.150 0.180 0.220 rg 447.00 541.99 Td (Append-Only + CRC32) Tj ET
+0.300 0.350 0.420 RG
+1.00 w
+164.00 551.99 m 184.00 551.99 l S
+180.00 554.99 m 184.00 551.99 l S
+180.00 548.99 m 184.00 551.99 l S
+296.00 551.99 m 316.00 551.99 l S
+312.00 554.99 m 316.00 551.99 l S
+312.00 548.99 m 316.00 551.99 l S
+424.00 551.99 m 442.00 551.99 l S
+438.00 554.99 m 442.00 551.99 l S
+438.00 548.99 m 442.00 551.99 l S
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 509.99 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 509.99 Td /F2 9.00 Tf (Camada de Protocolo em Streaming \(src/cli.py, src/protocol.py\):) Tj /F1 9.00 Tf ( L\352 o arquivo de entrada linha por linha, valida) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 497.79 Td (rigorosamente os limites de uint64 [0, 2^64 - 1] \(rejeitando booleanos, negativos e tipos incorretos\) e grava) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 485.59 Td (respostas imediatas sem acumular o workload em RAM.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 471.39 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 471.39 Td /F2 9.00 Tf (Hash Determin\355stico de 64 bits \(SplitMix64 em src/hash_utils.py\):) Tj /F1 9.00 Tf ( Substitui a fun\347\343o nativa hash\(\) do Python \227) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 459.19 Td (cuja semente aleat\363ria muda a cada processo \227 por um misturador aritm\351tico determin\355stico de 64 bits que) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 446.99 Td (distribui chaves uniformemente entre os buckets em disco.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 432.79 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 432.79 Td /F2 9.00 Tf (Separa\347\343o \315ndice vs. Dados \(src/hash_index.py, src/data_log.py\):) Tj /F1 9.00 Tf ( Mant\351m entradas de tamanho fixo \(20 bytes\)) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 420.59 Td (nas p\341ginas de 4 KB do index.db apontando para offsets exatos no data.log, permitindo valores vari\341veis de 0) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 408.39 Td (bytes at\351 m\372ltiplos megabytes sem fragmentar as p\341ginas do \355ndice.) Tj ET
+0.110 0.260 0.480 rg
+46.00 385.19 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 388.19 Td (2. Formato Bin\341rio dos Arquivos Persistentes) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 383.19 m 549.28 383.19 l S
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 370.69 Td (Todos os campos num\351ricos utilizam codifica\347\343o bin\341ria Little-Endian e sum\341rios de verifica\347\343o CRC32 \(IEEE 802.3) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 358.09 Td (via zlib.crc32\) para detec\347\343o imediata de corrup\347\343o silenciosa ou truncamento em disco:) Tj ET
+BT /F2 9.60 Tf 0.160 0.220 0.320 rg 46.00 338.99 Td (2.1 Layout do Arquivo de Dados \(data.log\)) Tj ET
+0.130 0.280 0.490 rg
+0.720 0.770 0.840 RG
+0.50 w
+46.00 313.99 503.28 16.50 re B
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 51.00 318.99 Td (Estrutura) Tj ET
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 159.00 318.99 Td (Bytes) Tj ET
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 201.00 318.99 Td (Formato struct) Tj ET
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 273.00 318.99 Td (Campos e Sem\342ntica) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 297.49 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 302.49 Td (File Header \(offset 0\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 159.00 302.49 Td (32 B) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 201.00 302.49 Td (<8sIQQI) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 273.00 302.49 Td (magic \(ED2DLOG\\x01\), flags, active_records, dead_bytes, header_crc32) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 280.99 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 285.99 Td (Record Header \(>= 32\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 159.00 285.99 Td (20 B) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 201.00 285.99 Td (<IB3sQI) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 273.00 285.99 Td (record_crc32, type \(1=PUT, 2=DEL\), reserved\(3B\), key\(u64\), val_len\(u32\)) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 264.49 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 269.49 Td (Record Payload) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 159.00 269.49 Td (N B) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 201.00 269.49 Td (UTF-8 bruto) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 273.00 269.49 Td (Bytes do valor codificado em UTF-8 \(0 bytes em strings vazias ou DELETE\)) Tj ET
+BT /F2 9.60 Tf 0.160 0.220 0.320 rg 46.00 252.49 Td (2.2 Layout do Arquivo de \315ndice Paginado \(index.db \227 P\341ginas de 4096 Bytes\)) Tj ET
+0.130 0.280 0.490 rg
+0.720 0.770 0.840 RG
+0.50 w
+46.00 227.49 503.28 16.50 re B
+BT /F2 7.90 Tf 1.000 1.000 1.000 rg 51.00 232.49 Td (P\341gina / Regi\343o) Tj ET
+BT /F2 7.90 Tf 1.000 1.000 1.000 rg 153.00 232.49 Td (Bytes) Tj ET
+BT /F2 7.90 Tf 1.000 1.000 1.000 rg 193.00 232.49 Td (Formato struct) Tj ET
+BT /F2 7.90 Tf 1.000 1.000 1.000 rg 275.00 232.49 Td (Campos e Organiza\347\343o Interna) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 210.99 503.28 16.50 re B
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 51.00 215.99 Td (P\341g. 0 \(Superbloco\)) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 153.00 215.99 Td (4096 B) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 193.00 215.99 Td (<8sI + <IIIQQQ) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 275.00 215.99 Td (magic, crc32, ver, page_size, buckets\(512\), total_pages, free_head, keys) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 194.49 503.28 16.50 re B
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 51.00 199.49 Td (Header P\341gina \(>=1\)) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 153.00 199.49 Td (24 B) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 193.00 199.49 Td (<4sI + <HHQI) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 275.00 199.49 Td (magic\(ED2P\), page_crc32, count\(0..203\), flags\(FREE/PRIM/OVF\), next_id) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 177.99 503.28 16.50 re B
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 51.00 182.99 Td (Slots + Alinhamento) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 153.00 182.99 Td (4072 B) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 193.00 182.99 Td (203 x <QQI + 12B) Tj ET
+BT /F1 7.90 Tf 0.120 0.140 0.180 rg 275.00 182.99 Td (203 slots de 20B \(key u64, offset u64, val_len u32\) + 12B zeros) Tj ET
+0.80 0.84 0.89 RG 0.50 w
+46.00 32.00 m 549.28 32.00 l S
+BT /F1 8.00 Tf 0.40 0.44 0.50 rg 46.00 20.00 Td (Grupo XX \227 Estrutura de Dados II \(UFRRJ\)) Tj ET
+BT /F2 8.00 Tf 0.30 0.35 0.45 rg 491.28 20.00 Td (P\341gina 1 de 3) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 7762 >>
+stream
+0.950 0.960 0.980 rg
+46.00 805.89 503.28 16.00 re f
+BT /F2 8.00 Tf 0.250 0.320 0.450 rg 52.00 810.89 Td (Estrutura de Dados II \227 Persistent Storage Engine \(Relat\363rio T\351cnico\)) Tj ET
+0.110 0.260 0.480 rg
+46.00 780.89 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 783.89 Td (3. Estrat\351gia de Persist\352ncia, Mem\363ria Secund\341ria e VERIFY) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 778.89 m 549.28 778.89 l S
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 766.39 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 766.39 Td /F2 9.00 Tf (Inser\347\343o e Sobrescrita \(PUT\):) Tj /F1 9.00 Tf ( O motor grava primeiro o novo registro [CRC32 + Header + Payload] ao final do) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 754.19 Td (data.log \(seguido de flush\), obtendo seu record_offset. Em seguida, calcula o bucket prim\341rio via SplitMix64\(key\)) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 741.99 Td (% 512, carrega apenas a p\341gina de 4 KB correspondente do index.db e atualiza o slot existente \(somando o) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 729.79 Td (tamanho anterior em dead_bytes\) ou insere um novo slot. Caso todas as 203 posi\347\365es da p\341gina estejam) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 717.59 Td (ocupadas, aloca-se uma p\341gina de overflow encadeada por next_page_id.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 703.39 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 703.39 Td /F2 9.00 Tf (Busca Pontual em O\(1\) M\351dio \(GET\):) Tj /F1 9.00 Tf ( Calcula o bucket da chave, l\352 a p\341gina de 4 KB validando seu page_crc32 e) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 691.19 Td (localiza \(record_offset, value_len\). Com um \372nico seek direto no data.log, l\352 o registro, confere o record_crc32 e) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 678.99 Td (retorna a string UTF-8 \(ou status not_found caso a chave n\343o conste na cadeia do bucket\).) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 664.79 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 664.79 Td /F2 9.00 Tf (Remo\347\343o sem Tombstones no \315ndice e Reciclagem \(DELETE\):) Tj /F1 9.00 Tf ( No index.db, o slot removido \351 substitu\355do pelo) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 652.59 Td (\372ltimo slot ativo da mesma p\341gina \(entry_count - 1\), evitando degrada\347\343o de busca por ac\372mulo de l\341pides. Se) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 640.39 Td (uma p\341gina de overflow ficar vazia, ela \351 desacoplada da cadeia e inserida na lista encadeada free_page_head do) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 628.19 Td (superbloco para reaproveitamento imediato em futuras inser\347\365es. No data.log, anexa-se um registro compacto de) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 615.99 Td (auditoria \(type=2\) e contabiliza-se dead_bytes.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 601.79 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 601.79 Td /F2 9.00 Tf (Compacta\347\343o Segura em Streaming \(Garbage Collection\):) Tj /F1 9.00 Tf ( Quando dead_bytes atinge o limiar configur\341vel \(16 MB) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 589.59 Td (por padr\343o\) e supera os bytes ativos, a rotina compact\(\) percorre o \355ndice p\341gina por p\341gina \(4 KB por vez\),) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 577.39 Td (copiando somente os registros vivos validados por CRC32 para arquivos tempor\341rios \(.compact\), executa fsync\(\)) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 565.19 Td (em ambos e realiza substitui\347\343o at\364mica via os.replace\(\).) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 550.99 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 550.99 Td /F2 9.00 Tf (Auditoria Completa de Integridade \(VERIFY\):) Tj /F1 9.00 Tf ( Executa tr\352s est\341gios com mem\363ria constante O\(1\): \(i\) varredura) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 538.79 Td (sequencial do data.log em blocos de 64 KB com decodificador UTF-8 incremental, detectando truncamentos ou) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 526.59 Td (bits corrompidos; \(ii\) inspe\347\343o completa de todas as p\341ginas do index.db validando page_crc32, aus\352ncia de) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 514.39 Td (ciclos, aus\352ncia de p\341ginas \363rf\343s e unicidade de chaves por bucket; e \(iii\) verifica\347\343o cruzada confirmando que) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 502.19 Td (cada slot ativo aponta para um registro PUT \355ntegro no data.log com chave e comprimento id\352nticos.) Tj ET
+0.110 0.260 0.480 rg
+46.00 478.99 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 481.99 Td (4. Limita\347\365es Conhecidas e Decis\365es de Projeto) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 476.99 m 549.28 476.99 l S
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 464.49 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 464.49 Td /F2 9.00 Tf (1. Aus\352ncia de varredura ordenada por chaves \(SCAN\):) Tj /F1 9.00 Tf ( Por adotar tabela hash paginada em vez de \301rvore B+, o) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 452.29 Td (motor otimiza opera\347\365es pontuais PUT, GET e DELETE com complexidade m\351dia O\(1\) em acessos a disco e) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 440.09 Td (menor complexidade estrutural, mas n\343o suporta consultas por intervalo ordenado \(recurso explicitamente) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 427.89 Td (dispensado na especifica\347\343o desta edi\347\343o\).) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 413.69 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 413.69 Td /F2 9.00 Tf (2. Aus\352ncia de recupera\347\343o ap\363s falha abrupta \(Crash Recovery / WAL\):) Tj /F1 9.00 Tf ( O motor garante durabilidade completa) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 401.49 Td (em encerramentos normais \(flush/close ao t\351rmino do workload e fsync na compacta\347\343o\). Caso ocorra queda de) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 389.29 Td (energia exatamente entre a escrita no data.log e a atualiza\347\343o do index.db, n\343o h\341 replay autom\341tico por) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 377.09 Td (Write-Ahead Log, mas o comando VERIFY identifica qualquer inconsist\352ncia gerada.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 362.89 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 362.89 Td /F2 9.00 Tf (3. N\372mero fixo de buckets prim\341rios por inst\342ncia \(512 p\341ginas = 2 MB\):) Tj /F1 9.00 Tf ( Com 203 slots por p\341gina, os 512 buckets) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 350.69 Td (prim\341rios acomodam 103.936 chaves ativas com exatamente 1 leitura de p\341gina por busca \(zero overflow\). Acima) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 338.49 Td (de centenas de milhares de chaves, as cadeias de overflow crescem linearmente O\(N / 103.936\), permanecendo) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 326.29 Td (funcionais e com uso constante de RAM.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 312.09 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 312.09 Td /F2 9.00 Tf (4. Sem\342ntica idempotente de DELETE:) Tj /F1 9.00 Tf ( Seguindo o padr\343o de motores chave-valor modernos, DELETE sobre) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 299.89 Td (chave inexistente retorna status ok, enquanto entradas fora do dom\355nio uint64 ou JSON inv\341lido retornam erro) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 287.69 Td (expl\355cito estruturado.) Tj ET
+0.80 0.84 0.89 RG 0.50 w
+46.00 32.00 m 549.28 32.00 l S
+BT /F1 8.00 Tf 0.40 0.44 0.50 rg 46.00 20.00 Td (Grupo XX \227 Estrutura de Dados II \(UFRRJ\)) Tj ET
+BT /F2 8.00 Tf 0.30 0.35 0.45 rg 491.28 20.00 Td (P\341gina 2 de 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 8058 >>
+stream
+0.950 0.960 0.980 rg
+46.00 805.89 503.28 16.00 re f
+BT /F2 8.00 Tf 0.250 0.320 0.450 rg 52.00 810.89 Td (Estrutura de Dados II \227 Persistent Storage Engine \(Relat\363rio T\351cnico\)) Tj ET
+0.110 0.260 0.480 rg
+46.00 780.89 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 783.89 Td (5. Avalia\347\343o Experimental em Dois Workloads) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 778.89 m 549.28 778.89 l S
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 766.39 Td (Al\351m da aprova\347\343o integral nos dois testes p\372blicos oficiais da disciplina \(persistence-setup.jsonl com 8/8 PASS e) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 753.79 Td (persistence-restart.jsonl com 5/5 PASS em processos distintos no Linux/WSL e Windows\), executamos dois) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 741.19 Td (workloads experimentais automatizados \(scripts/benchmark_workloads.py\) instrumentados com tracemalloc para aferir) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 728.59 Td (tempo de resposta, ocupa\347\343o em disco e pico real de mem\363ria RAM alocada pelo motor:) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 711.49 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 711.49 Td /F2 9.00 Tf (Workload 1 \227 Persist\352ncia e Muta\347\343o Mista \(1.000 opera\347\365es em 2 processos\):) Tj /F1 9.00 Tf ( Sess\343o A executa 400 inser\347\365es) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 699.29 Td (PUT, 150 sobrescritas maiores, 99 remo\347\365es DELETE e 1 VERIFY; o processo \351 encerrado e a Sess\343o B reabre o) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 687.09 Td (mesmo diret\363rio executando 300 buscas GET \(201 acertos + 99 not_found\), 49 reinser\347\365es de chaves removidas e) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 674.89 Td (1 VERIFY final.) Tj ET
+BT /F2 9.00 Tf 0.110 0.260 0.480 rg 49.00 660.69 Td (\225) Tj ET
+BT 0.120 0.140 0.180 rg 59.00 660.69 Td /F2 9.00 Tf (Workload 2 \227 Volume Vari\341vel \(64 B a 8 KB\) e Prova de Limite de RAM \(4.000 opera\347\365es\):) Tj /F1 9.00 Tf ( Insere 2.500 chaves) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 648.49 Td (com payloads alternados de 64 B, 512 B, 2 KB e 8 KB \(~6,9 MB de dados brutos\), seguidos de 500 sobrescritas,) Tj ET
+BT /F1 9.00 Tf 0.120 0.140 0.180 rg 59.00 636.29 Td (499 remo\347\365es, 500 leituras GET e auditoria completa VERIFY.) Tj ET
+0.130 0.280 0.490 rg
+0.720 0.770 0.840 RG
+0.50 w
+46.00 606.59 503.28 16.50 re B
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 51.00 611.59 Td (M\351trica Avaliada) Tj ET
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 216.00 611.59 Td (Workload 1 \(Misto / Restart\)) Tj ET
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 384.00 611.59 Td (Workload 2 \(Volume Vari\341vel\)) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 590.09 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 595.09 Td (Total de opera\347\365es JSONL) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 595.09 Td (1000 ops \(2 processos\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 595.09 Td (4000 ops \(valores at\351 8 KB\)) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 573.59 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 578.59 Td (Tempo total de execu\347\343o) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 578.59 Td (725.54 ms) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 578.59 Td (1645.12 ms) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 557.09 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 562.09 Td (Vaz\343o m\351dia \(Throughput\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 562.09 Td (1378.3 ops/s) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 562.09 Td (2431.4 ops/s) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 540.59 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 545.59 Td (Tamanho final do data.log) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 545.59 Td (36.06 KB) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 545.59 Td (6919.93 KB \(~6,76 MiB\)) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 524.09 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 529.09 Td (Tamanho final do index.db) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 529.09 Td (2052.00 KB \(513 p\341gs.\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 529.09 Td (2052.00 KB \(513 p\341gs.\)) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 507.59 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 512.59 Td (Pico de mem\363ria RAM \(tracemalloc\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 512.59 Td (561.86 KB) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 512.59 Td (575.01 KB \(< 0,58 MiB\)) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 491.09 503.28 16.50 re B
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 51.00 496.09 Td (Auditoria final VERIFY) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 216.00 496.09 Td (PASS \(ok\)) Tj ET
+BT /F1 8.30 Tf 0.120 0.140 0.180 rg 384.00 496.09 Td (PASS \(ok\)) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 481.09 Td (An\341lise dos resultados: Embora o arquivo data.log tenha crescido cerca de 192 vezes do Workload 1 \(36.06 KB\) para o) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 468.49 Td (Workload 2 \(6919.93 KB, somando quase 9 MB em disco junto ao \355ndice\), o pico de mem\363ria RAM no interpretador) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 455.89 Td (permaneceu praticamente invari\341vel \(561.86 KB vs. 575.01 KB\). Isso comprova empiricamente que o motor opera em) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 443.29 Td (mem\363ria secund\341ria real sem reter o dataset em RAM.) Tj ET
+0.110 0.260 0.480 rg
+46.00 417.19 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 420.19 Td (6. Contribui\347\343o Individual dos Integrantes) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 415.19 m 549.28 415.19 l S
+0.130 0.280 0.490 rg
+0.720 0.770 0.840 RG
+0.50 w
+46.00 390.19 503.28 16.50 re B
+BT /F2 8.00 Tf 1.000 1.000 1.000 rg 51.00 395.19 Td (Integrante \(Matr\355cula\)) Tj ET
+BT /F2 8.00 Tf 1.000 1.000 1.000 rg 233.00 395.19 Td (Principais Responsabilidades no Projeto) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.840 0.890 RG
+46.00 373.69 503.28 16.50 re B
+BT /F1 8.00 Tf 0.120 0.140 0.180 rg 51.00 378.69 Td (Rafael Barbosa da Silva \(20240014320\)) Tj ET
+BT /F1 8.00 Tf 0.120 0.140 0.180 rg 233.00 378.69 Td (Arquitetura em disco, data.log \(CRC32/streaming\), compacta\347\343o e CLI JSONL.) Tj ET
+0.960 0.970 0.990 rg
+0.800 0.840 0.890 RG
+46.00 357.19 503.28 16.50 re B
+BT /F1 8.00 Tf 0.120 0.140 0.180 rg 51.00 362.19 Td (Kayke Santana Barros \(20240013735\)) Tj ET
+BT /F1 8.00 Tf 0.120 0.140 0.180 rg 233.00 362.19 Td (\315ndice hash paginado index.db \(SplitMix64, free-list\), VERIFY e testes.) Tj ET
+0.110 0.260 0.480 rg
+46.00 338.19 4.00 14.00 re f
+BT /F2 11.00 Tf 0.100 0.240 0.460 rg 55.00 341.19 Td (7. Nota sobre Uso de IA Generativa) Tj ET
+0.800 0.840 0.900 RG
+0.60 w
+46.00 336.19 m 549.28 336.19 l S
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 323.69 Td (Em conformidade com as diretrizes da disciplina, declara-se que ferramentas de assist\352ncia baseadas em IA generativa) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 311.09 Td (foram utilizadas como apoio no planejamento modular em microtarefas, revis\343o de casos de borda do protocolo JSONL) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 298.49 Td (\(como tratamento estrito de uint64 e prote\347\343o contra semente aleat\363ria de hash\), estrutura\347\343o da su\355te automatizada de) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 285.89 Td (testes de corrup\347\343o \(CRC32\) e formata\347\343o documental. Toda a arquitetura bin\341ria, decis\365es de persist\352ncia e) Tj ET
+BT /F1 9.20 Tf 0.120 0.140 0.180 rg 46.00 273.29 Td (resultados experimentais foram validados e revisados integralmente pelo grupo.) Tj ET
+0.80 0.84 0.89 RG 0.50 w
+46.00 32.00 m 549.28 32.00 l S
+BT /F1 8.00 Tf 0.40 0.44 0.50 rg 46.00 20.00 Td (Grupo XX \227 Estrutura de Dados II \(UFRRJ\)) Tj ET
+BT /F2 8.00 Tf 0.30 0.35 0.45 rg 491.28 20.00 Td (P\341gina 3 de 3) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000214 00000 n 
+0000000309 00000 n 
+0000000379 00000 n 
+0000010250 00000 n 
+0000010402 00000 n 
+0000018216 00000 n 
+0000018368 00000 n 
+0000026478 00000 n 
+0000026631 00000 n 
+trailer
+<< /Size 12 /Root 11 0 R >>
+startxref
+26681
+%%EOF

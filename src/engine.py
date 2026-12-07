@@ -1,0 +1,240 @@
+"""Orquestrador principal do Persistent Storage Engine (`data.log` + `index.db`)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from types import TracebackType
+
+from src.constants import (
+    DATA_LOG_FILENAME,
+    DATA_LOG_HEADER_SIZE,
+    DEFAULT_COMPACTION_MIN_DEAD_BYTES,
+    DEFAULT_NUM_BUCKETS,
+    HASH_INDEX_FILENAME,
+)
+from src.data_log import DataLog
+from src.errors import CorruptionError, StorageIOError, ValidationError
+from src.hash_index import HashIndex
+from src.hash_utils import validate_uint64_key
+
+
+class StorageEngine:
+    """Motor persistente chave-valor com índice hash paginado em disco e log append-only."""
+
+    def __init__(
+        self,
+        data_dir: str | Path,
+        num_buckets: int = DEFAULT_NUM_BUCKETS,
+        compaction_min_dead_bytes: int = DEFAULT_COMPACTION_MIN_DEAD_BYTES,
+    ) -> None:
+        self.data_dir = Path(data_dir)
+        self._num_buckets = num_buckets
+        self.compaction_min_dead_bytes = compaction_min_dead_bytes
+
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise StorageIOError(
+                f"Não foi possível criar/acessar o diretório de dados '{self.data_dir}': {exc}"
+            ) from exc
+
+        self.data_log_path = self.data_dir / DATA_LOG_FILENAME
+        self.hash_index_path = self.data_dir / HASH_INDEX_FILENAME
+
+        log_has_data = self.data_log_path.exists() and self.data_log_path.stat().st_size > 0
+        idx_has_data = self.hash_index_path.exists() and self.hash_index_path.stat().st_size > 0
+        if log_has_data != idx_has_data:
+            missing = HASH_INDEX_FILENAME if log_has_data else DATA_LOG_FILENAME
+            raise CorruptionError(
+                f"Diretório de dados inconsistente: arquivo '{missing}' ausente ou vazio."
+            )
+
+        self.data_log: DataLog | None = None
+        self.hash_index: HashIndex | None = None
+        try:
+            self.data_log = DataLog(self.data_log_path)
+            self.hash_index = HashIndex(self.hash_index_path, num_buckets=num_buckets)
+        except Exception:
+            self.close()
+            raise
+
+    def __enter__(self) -> StorageEngine:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def _require_open(self) -> tuple[DataLog, HashIndex]:
+        if self.data_log is None or self.hash_index is None:
+            raise StorageIOError("O StorageEngine encontra-se fechado.")
+        return self.data_log, self.hash_index
+
+    def put(self, key: int, value: str) -> None:
+        """Insere ou substitui o valor associado a `key` de forma persistente."""
+        clean_key = validate_uint64_key(key)
+        if not isinstance(value, str):
+            raise ValidationError("O campo 'value' em PUT deve ser uma string.")
+
+        data_log, hash_index = self._require_open()
+        record_offset, value_len = data_log.append_put(clean_key, value)
+        replaced, old_value_len = hash_index.upsert(clean_key, record_offset, value_len)
+
+        dead_delta = DataLog.record_disk_size(old_value_len) if replaced else 0
+        data_log.update_stats(
+            active_records=hash_index.active_keys,
+            dead_bytes=data_log.dead_bytes + dead_delta,
+        )
+        self._maybe_compact()
+
+    def get(self, key: int) -> str | None:
+        """Retorna o valor associado a `key`, ou `None` quando a chave não existir."""
+        clean_key = validate_uint64_key(key)
+        data_log, hash_index = self._require_open()
+
+        location = hash_index.lookup(clean_key)
+        if location is None:
+            return None
+
+        record_offset, value_len = location
+        return data_log.read_put_value(
+            record_offset,
+            expected_key=clean_key,
+            expected_len=value_len,
+        )
+
+    def delete(self, key: int) -> bool:
+        """Remove `key` e seu valor caso existam. Retorna `True` se existia, `False` caso contrário."""
+        clean_key = validate_uint64_key(key)
+        data_log, hash_index = self._require_open()
+
+        removed, old_value_len = hash_index.remove(clean_key)
+        if removed:
+            data_log.append_delete(clean_key)
+            dead_delta = DataLog.record_disk_size(old_value_len) + DataLog.record_disk_size(0)
+            data_log.update_stats(
+                active_records=hash_index.active_keys,
+                dead_bytes=data_log.dead_bytes + dead_delta,
+            )
+            self._maybe_compact()
+
+        return removed
+
+    def verify(self) -> None:
+        """Verifica integridade completa de `data.log`, `index.db` e referências cruzadas."""
+        data_log, hash_index = self._require_open()
+
+        put_count, _delete_count = data_log.verify_sequential_scan()
+        active_in_index = hash_index.verify_structure()
+
+        if data_log.active_records != active_in_index:
+            raise CorruptionError(
+                f"Divergência de contagem ativa entre data.log ({data_log.active_records}) e index.db ({active_in_index})."
+            )
+        if active_in_index > put_count:
+            raise CorruptionError(
+                f"Índice possui mais chaves ativas ({active_in_index}) do que registros PUT no log ({put_count})."
+            )
+
+        for key, record_offset, value_len in hash_index.iter_all_entries():
+            data_log.verify_record_at(
+                record_offset,
+                expected_key=key,
+                expected_len=value_len,
+            )
+
+    def _maybe_compact(self) -> None:
+        if self.compaction_min_dead_bytes <= 0:
+            return
+        data_log, _ = self._require_open()
+        if data_log.dead_bytes < self.compaction_min_dead_bytes:
+            return
+        payload_bytes = max(0, data_log.file_size() - DATA_LOG_HEADER_SIZE)
+        live_bytes = max(0, payload_bytes - data_log.dead_bytes)
+        if data_log.dead_bytes > live_bytes:
+            self.compact()
+
+    def compact(self) -> None:
+        """Compacta `data.log` e `index.db` removendo espaço obsoleto com RAM constante O(1)."""
+        data_log, hash_index = self._require_open()
+        num_buckets = hash_index.num_buckets
+
+        tmp_log_path = self.data_dir / f"{DATA_LOG_FILENAME}.compact"
+        tmp_idx_path = self.data_dir / f"{HASH_INDEX_FILENAME}.compact"
+        for stale in (tmp_log_path, tmp_idx_path):
+            if stale.exists():
+                try:
+                    stale.unlink()
+                except OSError as exc:
+                    raise StorageIOError(f"Falha ao limpar temporário '{stale}': {exc}") from exc
+
+        tmp_log: DataLog | None = None
+        tmp_idx: HashIndex | None = None
+        try:
+            tmp_log = DataLog(tmp_log_path)
+            tmp_idx = HashIndex(tmp_idx_path, num_buckets=num_buckets)
+
+            for key, old_offset, expected_len in hash_index.iter_all_entries():
+                raw_val = data_log.read_raw_put_value(
+                    old_offset,
+                    expected_key=key,
+                    expected_len=expected_len,
+                )
+                new_offset, new_len = tmp_log.append_raw_put(key, raw_val)
+                tmp_idx.upsert(key, new_offset, new_len)
+
+            tmp_log.update_stats(active_records=tmp_idx.active_keys, dead_bytes=0)
+            tmp_log.fsync()
+            tmp_idx.fsync()
+            tmp_log.close()
+            tmp_idx.close()
+            tmp_log = None
+            tmp_idx = None
+        except Exception:
+            if tmp_log is not None:
+                tmp_log.close()
+            if tmp_idx is not None:
+                tmp_idx.close()
+            for stale in (tmp_log_path, tmp_idx_path):
+                if stale.exists():
+                    stale.unlink(missing_ok=True)
+            raise
+
+        # Fecha arquivos atuais antes de os.replace (obrigatório no Windows e seguro no Linux)
+        self.close()
+        try:
+            os.replace(tmp_log_path, self.data_log_path)
+            os.replace(tmp_idx_path, self.hash_index_path)
+        except OSError as exc:
+            raise StorageIOError(f"Falha ao substituir arquivos compactados: {exc}") from exc
+
+        self.data_log = DataLog(self.data_log_path)
+        self.hash_index = HashIndex(self.hash_index_path, num_buckets=num_buckets)
+
+    def close(self) -> None:
+        """Fecha ambos os descritores de arquivo com segurança."""
+        first_err: Exception | None = None
+        if self.hash_index is not None:
+            try:
+                self.hash_index.close()
+            except Exception as exc:  # pragma: no cover
+                first_err = exc
+            finally:
+                self.hash_index = None
+
+        if self.data_log is not None:
+            try:
+                self.data_log.close()
+            except Exception as exc:  # pragma: no cover
+                if first_err is None:
+                    first_err = exc
+            finally:
+                self.data_log = None
+
+        if first_err is not None:
+            raise first_err

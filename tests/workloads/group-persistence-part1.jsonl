@@ -1,0 +1,6 @@
+{"id":101,"op":"put","key":1001,"value":"registro-inicial-1"}
+{"id":102,"op":"put","key":1002,"value":"registro-inicial-2"}
+{"id":103,"op":"put","key":1003,"value":"será-removido"}
+{"id":104,"op":"put","key":1001,"value":"registro-1-sobrescrito"}
+{"id":105,"op":"delete","key":1003}
+{"id":106,"op":"verify"}

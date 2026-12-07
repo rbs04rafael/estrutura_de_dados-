@@ -1,0 +1,24 @@
+# Byte-compiled / cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Diretórios de dados e saídas temporárias de execução
+data-*/
+tmp-*/
+.tmp-*/
+*-results.jsonl
+*.tmp
+*.compact
+
+# Artefatos de empacotamento gerados localmente
+ED2_2026_2_grupo-*.zip
+
+# Ambientes virtuais e IDEs
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

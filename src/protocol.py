@@ -1,0 +1,167 @@
+"""Processador em streaming do protocolo JSON Lines (JSONL) do Storage Engine."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, TextIO
+
+from src.engine import StorageEngine
+from src.errors import StorageEngineError
+from src.hash_utils import validate_uint64_key
+
+
+def _extract_safe_id(payload: dict[str, Any]) -> int | str | None:
+    raw_id = payload.get("id")
+    if isinstance(raw_id, bool):
+        return None
+    if isinstance(raw_id, (int, str)):
+        return raw_id
+    return None
+
+
+def serialize_response(response: dict[str, Any]) -> str:
+    """Serializa um dicionário de resposta em uma única linha JSON compacta UTF-8."""
+    return json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+
+
+def execute_operation(
+    payload: dict[str, Any],
+    engine: StorageEngine | None,
+    init_error: StorageEngineError | None,
+) -> dict[str, Any]:
+    """Valida e executa uma única operação JSON decodificada contra o `StorageEngine`."""
+    if "id" not in payload:
+        return {"id": None, "status": "error", "message": "Campo obrigatório 'id' ausente."}
+
+    req_id = _extract_safe_id(payload)
+    if req_id is None:
+        return {
+            "id": None,
+            "status": "error",
+            "message": "O campo 'id' deve ser um inteiro ou string válido.",
+        }
+
+    raw_op = payload.get("op")
+    if not isinstance(raw_op, str) or not raw_op.strip():
+        return {
+            "id": req_id,
+            "status": "error",
+            "message": "Campo obrigatório 'op' ausente ou inválido.",
+        }
+
+    op = raw_op.strip().lower()
+    if op not in ("put", "get", "delete", "verify"):
+        return {
+            "id": req_id,
+            "status": "error",
+            "message": f"Operação desconhecida: '{raw_op}'. Esperado put, get, delete ou verify.",
+        }
+
+    if init_error is not None or engine is None:
+        msg = str(init_error) if init_error is not None else "Motor indisponível."
+        return {"id": req_id, "status": "error", "message": msg}
+
+    try:
+        if op == "put":
+            if "key" not in payload:
+                return {"id": req_id, "status": "error", "message": "Campo 'key' ausente em PUT."}
+            if "value" not in payload:
+                return {"id": req_id, "status": "error", "message": "Campo 'value' ausente em PUT."}
+            key = validate_uint64_key(payload["key"])
+            value = payload["value"]
+            if not isinstance(value, str):
+                return {
+                    "id": req_id,
+                    "status": "error",
+                    "message": "O campo 'value' em PUT deve ser uma string.",
+                }
+            engine.put(key, value)
+            return {"id": req_id, "status": "ok"}
+
+        if op == "get":
+            if "key" not in payload:
+                return {"id": req_id, "status": "error", "message": "Campo 'key' ausente em GET."}
+            key = validate_uint64_key(payload["key"])
+            found_value = engine.get(key)
+            if found_value is None:
+                return {"id": req_id, "status": "not_found"}
+            return {"id": req_id, "status": "ok", "value": found_value}
+
+        if op == "delete":
+            if "key" not in payload:
+                return {
+                    "id": req_id,
+                    "status": "error",
+                    "message": "Campo 'key' ausente em DELETE.",
+                }
+            key = validate_uint64_key(payload["key"])
+            engine.delete(key)
+            return {"id": req_id, "status": "ok"}
+
+        # op == "verify"
+        engine.verify()
+        return {"id": req_id, "status": "ok"}
+
+    except StorageEngineError as exc:
+        return {"id": req_id, "status": "error", "message": str(exc)}
+
+
+def process_jsonl_stream(
+    data_dir: str | Path,
+    input_stream: TextIO,
+    output_stream: TextIO,
+    *,
+    num_buckets: int | None = None,
+) -> int:
+    """Processa operações JSONL linha por linha com consumo de RAM constante O(1).
+
+    Retorna o total de operações processadas.
+    """
+    engine: StorageEngine | None = None
+    init_error: StorageEngineError | None = None
+
+    try:
+        if num_buckets is not None:
+            engine = StorageEngine(data_dir, num_buckets=num_buckets)
+        else:
+            engine = StorageEngine(data_dir)
+    except StorageEngineError as exc:
+        init_error = exc
+
+    processed = 0
+    try:
+        for raw_line in input_stream:
+            if not raw_line.strip():
+                continue
+
+            processed += 1
+            try:
+                parsed = json.loads(raw_line)
+            except json.JSONDecodeError as exc:
+                resp = {
+                    "id": None,
+                    "status": "error",
+                    "message": f"JSON malformado: {exc.msg}",
+                }
+                output_stream.write(serialize_response(resp) + "\n")
+                continue
+
+            if not isinstance(parsed, dict):
+                resp = {
+                    "id": None,
+                    "status": "error",
+                    "message": "Cada linha do workload deve ser um objeto JSON.",
+                }
+                output_stream.write(serialize_response(resp) + "\n")
+                continue
+
+            resp = execute_operation(parsed, engine, init_error)
+            output_stream.write(serialize_response(resp) + "\n")
+
+        output_stream.flush()
+    finally:
+        if engine is not None:
+            engine.close()
+
+    return processed

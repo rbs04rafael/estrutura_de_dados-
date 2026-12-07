@@ -1,0 +1,6 @@
+{"id":201,"status":"ok","value":"registro-1-sobrescrito"}
+{"id":202,"status":"ok","value":"registro-inicial-2"}
+{"id":203,"status":"not_found"}
+{"id":204,"status":"ok"}
+{"id":205,"status":"ok","value":"reinserido-apos-restart"}
+{"id":206,"status":"ok"}
