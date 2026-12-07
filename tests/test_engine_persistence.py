@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from src.constants import DATA_LOG_FILENAME, HASH_INDEX_FILENAME, MAX_UINT64, PAGE_SIZE
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.constants import DATA_LOG_BACKUP_FILENAME, DATA_LOG_FILENAME, HASH_INDEX_FILENAME, MAX_UINT64, PAGE_SIZE
 from src.data_log import DataLog
 from src.engine import StorageEngine
-from src.errors import CorruptionError, ValidationError
+from src.errors import CorruptionError, StorageIOError, ValidationError
 
 
 class EnginePersistenceAndVerifyTests(unittest.TestCase):
@@ -116,6 +122,79 @@ class EnginePersistenceAndVerifyTests(unittest.TestCase):
         idx_path.unlink()
         with self.assertRaises(CorruptionError):
             StorageEngine(self.data_dir, num_buckets=4)
+
+    def test_existing_empty_files_are_not_reinitialized(self) -> None:
+        with StorageEngine(self.data_dir, num_buckets=4) as eng:
+            eng.put(100, "valor-importante")
+
+        paths = [self.data_dir / name for name in (DATA_LOG_FILENAME, HASH_INDEX_FILENAME)]
+        for path in paths:
+            path.write_bytes(b"")
+
+        with self.assertRaisesRegex(CorruptionError, "está vazio"):
+            StorageEngine(self.data_dir, num_buckets=4)
+        self.assertEqual([path.stat().st_size for path in paths], [0, 0])
+
+    def test_compaction_replace_failure_keeps_original_files_and_allows_retry(self) -> None:
+        replace = os.replace
+
+        for failed_name in (DATA_LOG_FILENAME, HASH_INDEX_FILENAME):
+            db_dir = self.data_dir / failed_name
+            with self.subTest(failed_name=failed_name), StorageEngine(db_dir, num_buckets=4) as eng:
+                eng.put(7, "antigo")
+                eng.put(7, "atual")
+                eng.put(9, "outro")
+                paths = [db_dir / name for name in (DATA_LOG_FILENAME, HASH_INDEX_FILENAME)]
+                before = [path.read_bytes() for path in paths]
+
+                def fail_replace(source: Path, target: Path) -> None:
+                    if Path(target).name == failed_name:
+                        raise PermissionError("falha simulada")
+                    replace(source, target)
+
+                with patch("src.engine.os.replace", side_effect=fail_replace):
+                    with self.assertRaisesRegex(StorageIOError, "Arquivos originais preservados"):
+                        eng.compact()
+
+                self.assertEqual([path.read_bytes() for path in paths], before)
+                self.assertFalse((db_dir / DATA_LOG_BACKUP_FILENAME).exists())
+                self.assertEqual(eng.get(7), "atual")
+                self.assertEqual(eng.get(9), "outro")
+                eng.verify()
+
+            with StorageEngine(db_dir, num_buckets=4) as eng:
+                eng.verify()
+                eng.compact()
+                eng.verify()
+                self.assertEqual(eng.get(7), "atual")
+                self.assertEqual(eng.get(9), "outro")
+
+    def test_compaction_rollback_failure_preserves_backup_and_blocks_reopening(self) -> None:
+        original_log = self.data_dir / DATA_LOG_FILENAME
+        replace = os.replace
+
+        def fail_install_and_restore(source: Path, target: Path) -> None:
+            if Path(target).name == HASH_INDEX_FILENAME or Path(source).name == DATA_LOG_BACKUP_FILENAME:
+                raise PermissionError("falha simulada")
+            replace(source, target)
+
+        with StorageEngine(self.data_dir, num_buckets=4) as eng:
+            eng.put(7, "antigo")
+            eng.put(7, "atual")
+            before = original_log.read_bytes()
+            with patch("src.engine.os.replace", side_effect=fail_install_and_restore):
+                with self.assertRaisesRegex(StorageIOError, "reserva original foi mantida"):
+                    eng.compact()
+
+        backup = self.data_dir / DATA_LOG_BACKUP_FILENAME
+        self.assertEqual(backup.read_bytes(), before)
+        with self.assertRaisesRegex(CorruptionError, "compactação anterior"):
+            StorageEngine(self.data_dir, num_buckets=4)
+
+        replace(backup, original_log)
+        with StorageEngine(self.data_dir, num_buckets=4) as eng:
+            self.assertEqual(eng.get(7), "atual")
+            eng.verify()
 
     def test_strict_key_and_value_validation(self) -> None:
         with StorageEngine(self.data_dir, num_buckets=4) as eng:

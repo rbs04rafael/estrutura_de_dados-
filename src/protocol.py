@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -10,13 +11,12 @@ from src.engine import StorageEngine
 from src.errors import StorageEngineError
 from src.hash_utils import validate_uint64_key
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+_MAX_JSON_INTEGER_DIGITS = 4300
+
 
 def _is_valid_utf8(text: str) -> bool:
-    try:
-        text.encode("utf-8")
-        return True
-    except UnicodeEncodeError:
-        return False
+    return _SURROGATE.search(text) is None
 
 
 def _extract_safe_id(payload: dict[str, Any]) -> int | str | None:
@@ -125,6 +125,44 @@ def execute_operation(
         return {"id": req_id, "status": "error", "message": str(exc)}
 
 
+def _process_line(
+    raw_line: str,
+    engine: StorageEngine | None,
+    init_error: StorageEngineError | None,
+) -> dict[str, Any]:
+    error = None if _is_valid_utf8(raw_line) else "A linha contém bytes UTF-8 inválidos."
+
+    def parse_constant(token: str) -> None:
+        nonlocal error
+        if error is None:
+            error = f"Constante inválida em JSON: {token}."
+
+    def parse_integer(token: str) -> int | None:
+        nonlocal error
+        if len(token.lstrip("-")) <= _MAX_JSON_INTEGER_DIGITS:
+            try:
+                return int(token)
+            except ValueError:
+                # O interpretador pode impor um limite menor de dígitos.
+                pass
+        if error is None:
+            error = "Inteiro JSON excede o limite de dígitos suportado."
+        return None
+
+    try:
+        parsed = json.loads(raw_line, parse_constant=parse_constant, parse_int=parse_integer)
+    except (ValueError, RecursionError) as exc:
+        detail = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+        return {"id": None, "status": "error", "message": error or f"JSON malformado: {detail}"}
+
+    if error is not None:
+        req_id = _extract_safe_id(parsed) if isinstance(parsed, dict) else None
+        return {"id": req_id, "status": "error", "message": error}
+    if not isinstance(parsed, dict):
+        return {"id": None, "status": "error", "message": "Cada linha do workload deve ser um objeto JSON."}
+    return execute_operation(parsed, engine, init_error)
+
+
 def process_jsonl_stream(
     data_dir: str | Path,
     input_stream: TextIO,
@@ -132,7 +170,7 @@ def process_jsonl_stream(
     *,
     num_buckets: int | None = None,
 ) -> int:
-    """Processa operações JSONL linha por linha com consumo de RAM constante O(1).
+    """Processa operações JSONL sem acumular o workload em memória.
 
     Retorna o total de operações processadas.
     """
@@ -150,32 +188,11 @@ def process_jsonl_stream(
     processed = 0
     try:
         for raw_line in input_stream:
-            if not raw_line.strip():
+            if not raw_line.strip(" \t\r\n"):
                 continue
 
             processed += 1
-            try:
-                parsed = json.loads(raw_line)
-            except (json.JSONDecodeError, ValueError, RecursionError) as exc:
-                detail = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
-                resp = {
-                    "id": None,
-                    "status": "error",
-                    "message": f"JSON malformado: {detail}",
-                }
-                output_stream.write(serialize_response(resp) + "\n")
-                continue
-
-            if not isinstance(parsed, dict):
-                resp = {
-                    "id": None,
-                    "status": "error",
-                    "message": "Cada linha do workload deve ser um objeto JSON.",
-                }
-                output_stream.write(serialize_response(resp) + "\n")
-                continue
-
-            resp = execute_operation(parsed, engine, init_error)
+            resp = _process_line(raw_line, engine, init_error)
             output_stream.write(serialize_response(resp) + "\n")
 
         output_stream.flush()

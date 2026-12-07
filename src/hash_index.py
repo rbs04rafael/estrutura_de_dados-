@@ -290,7 +290,7 @@ class HashIndex:
         return new_id
 
     def lookup(self, key: int) -> tuple[int, int] | None:
-        """Busca `key` em tempo médio O(1) e retorna `(record_offset, value_len)` ou `None`."""
+        """Busca `key` no bucket e retorna `(record_offset, value_len)` ou `None`."""
         pid = bucket_page_id(key, self.num_buckets)
         steps = 0
         while pid != 0:

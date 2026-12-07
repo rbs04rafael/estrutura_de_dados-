@@ -52,15 +52,19 @@ def _collect_dir_files(folder: Path) -> list[Path]:
 
 
 def build_submission_zip(group_id: str) -> Path:
+    if group_id != "XX" and re.fullmatch(r"[0-9]+", group_id) is None:
+        raise ValueError("Informe um número de grupo composto apenas de dígitos.")
+
     # Atualiza automaticamente o número do grupo no README.md e regenera o report.pdf sincronizado
     readme_path = PROJECT_ROOT / "README.md"
     if readme_path.is_file():
         readme_text = readme_path.read_text(encoding="utf-8")
         updated_readme = re.sub(
-            r"(- \*\*Grupo:\*\* `)[^`]+(`)",
+            r"^(- \*\*Grupo:\*\* `)[^`]+(`).*$",
             rf"\g<1>{group_id}\g<2>",
             readme_text,
             count=1,
+            flags=re.MULTILINE,
         )
         readme_path.write_text(updated_readme, encoding="utf-8", newline="\n")
 
@@ -143,7 +147,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    zip_path = build_submission_zip(args.grupo.strip())
+    try:
+        zip_path = build_submission_zip(args.grupo.strip())
+    except ValueError as exc:
+        parser.error(str(exc))
     with zipfile.ZipFile(zip_path, "r") as zf:
         print(f"Pacote validado com sucesso: {zip_path.name} ({zip_path.stat().st_size} bytes)")
         print("Conteúdo empacotado:")

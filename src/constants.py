@@ -12,6 +12,9 @@ MAX_UINT32: int = (1 << 32) - 1
 # Nomes padrão dos arquivos persistentes dentro de --data-dir
 DATA_LOG_FILENAME: str = "data.log"
 HASH_INDEX_FILENAME: str = "index.db"
+DATA_LOG_COMPACT_FILENAME: str = "data.log.compact"
+HASH_INDEX_COMPACT_FILENAME: str = "index.db.compact"
+DATA_LOG_BACKUP_FILENAME: str = "data.log.compact.bak"
 
 # ============================================================================
 # Formato binário do data.log (Append-Only Data Log)

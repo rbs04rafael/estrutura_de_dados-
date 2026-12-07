@@ -1,16 +1,22 @@
-"""Testes do protocolo JSONL, CLI e garantia de uso constante de RAM O(1)."""
+"""Testes do protocolo JSONL, da CLI e do uso de memória sob carga."""
 
 from __future__ import annotations
 
 import io
 import json
+import os
+import sys
 import tempfile
 import tracemalloc
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from src.cli import main as cli_main
-from src.constants import DATA_LOG_FILENAME, MAX_UINT64
+from src.constants import DATA_LOG_COMPACT_FILENAME, DATA_LOG_FILENAME, HASH_INDEX_FILENAME, MAX_UINT64
 from src.protocol import process_jsonl_stream
 
 
@@ -97,8 +103,8 @@ class ProtocolAndMemoryTests(unittest.TestCase):
         self.assertEqual(resps[1]["id"], 3)
         self.assertEqual(resps[1]["status"], "error")
 
-    def test_constant_ram_footprint_under_large_dataset(self) -> None:
-        # Grava ~8 MB de valores em disco e verifica que o pico de RAM no heap Python fica < 512 KB
+    def test_small_heap_footprint_under_large_dataset(self) -> None:
+        # Grava mais de 6 MiB em disco e mede o pico de alocações do Python.
         workload_path = self.base / "heavy.jsonl"
         output_path = self.base / "heavy.out.jsonl"
         value_4kb = "A" * 4096
@@ -149,7 +155,9 @@ class ProtocolAndMemoryTests(unittest.TestCase):
         resps = [json.loads(ln) for ln in out_path.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(resps), len(lines))
         self.assertEqual(resps[0], {"id": 1, "status": "ok"})
-        for idx in (1, 2, 3):
+        self.assertEqual(resps[1]["id"], 2)
+        self.assertEqual(resps[1]["status"], "error")
+        for idx in (2, 3):
             self.assertIsNone(resps[idx]["id"])
             self.assertEqual(resps[idx]["status"], "error")
         self.assertEqual(resps[4]["id"], 5)
@@ -158,6 +166,54 @@ class ProtocolAndMemoryTests(unittest.TestCase):
         self.assertEqual(resps[5]["status"], "error")
         self.assertEqual(resps[6], {"id": 7, "status": "ok", "value": "intacto"})
         self.assertEqual(resps[7], {"id": 8, "status": "ok"})
+
+    def test_bom_invalid_utf8_and_nonstandard_json_preserve_other_operations(self) -> None:
+        in_path = self.base / "input.jsonl"
+        out_path = self.base / "output.jsonl"
+        in_path.write_bytes(
+            b'\xef\xbb\xbf{"id":1,"op":"put","key":7,"value":"original"}\r\n'
+            b'{"id":2,"op":"put","key":7,"value":"\xff"}\n'
+            b'{"id":3,"op":"put","key":7,"value":"novo","extra":{"bad":NaN}}\n'
+            b'{"id":4,"op":"get","key":7,"extra":Infinity}\n'
+            b'{"id":5,"op":"get","key":7,"extra":-Infinity}\n'
+            b'\xff\n'
+            b'{"id":7,"op":"get","key":7}\n'
+            b'{"id":8,"op":"verify"}'
+        )
+
+        args = ["--data-dir", str(self.data_dir), "--input", str(in_path), "--output", str(out_path)]
+        self.assertEqual(cli_main(args), 0)
+        rows = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([row["id"] for row in rows], [1, 2, 3, 4, 5, None, 7, 8])
+        self.assertEqual([row["status"] for row in rows], ["ok"] + ["error"] * 5 + ["ok", "ok"])
+        self.assertIn("UTF-8", rows[1]["message"])
+        self.assertEqual(rows[6]["value"], "original")
+
+    def test_output_never_truncates_input_or_storage_files(self) -> None:
+        in_path = self.base / "input.jsonl"
+        out_path = self.base / "output.jsonl"
+        in_path.write_bytes(b'{"id":1,"op":"put","key":7,"value":"sete"}\n')
+        args = ["--data-dir", str(self.data_dir), "--input", str(in_path), "--output"]
+        self.assertEqual(cli_main(args + [str(out_path)]), 0)
+
+        protected_paths = (in_path, self.data_dir / DATA_LOG_FILENAME, self.data_dir / HASH_INDEX_FILENAME)
+        original = {path: path.read_bytes() for path in protected_paths}
+        temp_log = self.data_dir / DATA_LOG_COMPACT_FILENAME
+        alias = self.base / "log-hardlink.jsonl"
+        os.link(self.data_dir / DATA_LOG_FILENAME, alias)
+        for path in (*protected_paths, temp_log, alias):
+            with self.subTest(path=path), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(cli_main(args + [str(path)]), 2)
+                self.assertIn("reservado", stderr.getvalue())
+        self.assertEqual({path: path.read_bytes() for path in protected_paths}, original)
+        self.assertFalse(temp_log.exists())
+
+        in_path.write_bytes(b'{"id":2,"op":"get","key":7}\n{"id":3,"op":"verify"}\n')
+        self.assertEqual(cli_main(args + [str(out_path)]), 0)
+        self.assertEqual(
+            [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()],
+            [{"id": 2, "status": "ok", "value": "sete"}, {"id": 3, "status": "ok"}],
+        )
 
     def test_unicode_line_separators_compatible_with_splitlines_verifier(self) -> None:
         in_path = self.base / "unicode_ls.jsonl"

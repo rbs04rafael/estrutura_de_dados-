@@ -92,7 +92,7 @@ def run_workload_1_mixed_persistence() -> dict:
         idx_bytes = (db_dir / HASH_INDEX_FILENAME).stat().st_size
 
         return {
-            "name": "Workload 1 — Persistência e Mutação Mista (2 Processos)",
+            "name": "Workload 1 — Persistência e Mutação Mista (2 sessões)",
             "total_ops": total_ops,
             "elapsed_ms": round(elapsed_ms, 2),
             "throughput_ops_sec": round(total_ops / (elapsed_ms / 1000.0), 1),
@@ -104,7 +104,7 @@ def run_workload_1_mixed_persistence() -> dict:
 
 
 def run_workload_2_variable_sizes_and_memory() -> dict:
-    """Workload 2: 4.000 operações com valores variáveis (64 B a 8 KB) provando RAM constante."""
+    """Workload 2: mede memória e tempo para 4.000 operações com valores de 64 B a 8 KiB."""
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         db_dir = base / "w2_db"
@@ -167,7 +167,7 @@ def main() -> int:
     results = {"workload_1": r1, "workload_2": r2}
 
     out_json = Path(__file__).resolve().parent / "benchmark_results.json"
-    out_json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out_json.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(results, indent=2, ensure_ascii=False))
     return 0
 

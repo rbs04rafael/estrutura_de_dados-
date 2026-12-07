@@ -41,7 +41,7 @@ chmod +x run.sh
 
 ### 3.2 Validação nos Workloads Públicos Oficiais
 
-Executando os dois testes públicos em processos separados sobre o mesmo diretório `./data-publica`:
+Execute os dois testes públicos em processos separados sobre o mesmo diretório `./data-publica`. Se estiver usando o ZIP de submissão, use os workloads e o verificador do kit público da disciplina nos caminhos abaixo.
 
 ```bash
 ./run.sh --data-dir ./data-publica --input workloads/public/persistence-setup.jsonl --output setup-results.jsonl
@@ -68,13 +68,13 @@ python3 -m unittest discover -s tests -v
 
 ---
 
-## 4. Arquitetura Adotada e Uso Constante de Memória RAM
+## 4. Arquitetura Adotada e Uso de Memória RAM
 
-O motor separa os metadados de indexação dos valores de tamanho variável em dois arquivos binários dentro de `--data-dir`, operando com **consumo de memória RAM estritamente $O(1)$** (independente da quantidade de chaves ou do tamanho total do dataset em disco):
+O motor separa os metadados de indexação dos valores em dois arquivos binários dentro de `--data-dir`. As operações pontuais trabalham com a linha JSONL corrente, o valor associado e um número limitado de páginas do índice. A compactação copia um valor vivo por vez. O `VERIFY` usa memória auxiliar para conferir a estrutura do índice, conforme a seção 5.3.
 
 1. **`src/protocol.py` & `src/cli.py` (Camada JSONL em Streaming):** Lê uma operação por vez do arquivo `--input`, valida tipos estritamente (`uint64` em `[0, 2^64 - 1]`, rejeitando booleanos, negativos, *overflow* e tipos inválidos) e emite erros explícitos `{"id": ..., "status": "error", "message": "..."}` sem encerramento abrupto.
 2. **`src/hash_index.py` (`index.db` — Tabela Hash Paginada em Disco):** Divide o arquivo em páginas fixas de **`4096 bytes`**. Usa a função determinística de 64 bits **`SplitMix64`** (`src/hash_utils.py`) para mapear chaves `uint64` uniformemente entre `512` buckets primários sem depender do `hash()` aleatório do Python entre processos. Cada acesso lê ou grava apenas páginas individuais de 4 KB. Quando um bucket enche (`203` slots), páginas de *overflow* são encadeadas em disco; quando esvaziam após `DELETE`, são recicladas em uma *free-list* persistente no superbloco.
-3. **`src/data_log.py` (`data.log` — Log Binário Append-Only):** Armazena valores UTF-8 de tamanho variável sequencialmente ao final do arquivo, retornando `(record_offset, value_len)` para o índice. Sobrescritas e remoções invalidam os bytes antigos e atualizam o contador `dead_bytes`; ao atingir o limiar de fragmentação, `StorageEngine.compact()` reescreve apenas os registros vivos em *streaming* e substitui os arquivos via `os.replace`.
+3. **`src/data_log.py` (`data.log` — Log Binário Append-Only):** Armazena valores UTF-8 de tamanho variável no fim do arquivo e retorna `(record_offset, value_len)` para o índice. Sobrescritas e remoções atualizam o contador `dead_bytes`. Ao atingir o limiar de fragmentação, `StorageEngine.compact()` cria arquivos temporários com os registros vivos e preserva uma referência ao log original até instalar o novo índice.
 
 ---
 
@@ -96,16 +96,16 @@ Todos os inteiros binários são codificados em **Little-Endian**:
   - **Slots (`203 x 20 bytes = 4060 bytes`, `<QQI`):** pares compactos `(key: uint64, record_offset: uint64, value_len: uint32)`, seguidos de `12 bytes` de alinhamento zerados.
 
 ### 5.3 Verificação de Integridade (`VERIFY`)
-A operação `VERIFY` executa três checagens completas com memória $O(1)$:
+A operação `VERIFY` executa três checagens:
 1. Varredura sequencial do `data.log` em blocos de `64 KB` conferindo truncamento, `CRC32` e decodificação UTF-8 incremental;
-2. Auditoria estrutural de todas as páginas de `index.db` (`page_crc32`, ausência de ciclos ou páginas órfãs, mapeamento correto do bucket e unicidade das chaves);
-3. Validação cruzada garantindo que todo ponteiro ativo em `index.db` referencia um registro `PUT` íntegro em `data.log` com a mesma chave e comprimento.
+2. Auditoria estrutural das páginas de `index.db` (`page_crc32`, ausência de ciclos ou páginas órfãs, mapeamento correto do bucket e unicidade das chaves). Usa um byte por página para marcar visitas e um conjunto com as chaves de um bucket por vez.
+3. Validação cruzada dos ponteiros para os registros `PUT` vigentes, das contagens de chaves ativas e dos bytes ativos e obsoletos.
 
 ---
 
 ## 6. Limitações Conhecidas
 
-1. **Ausência de varredura ordenada por intervalo (`SCAN`):** O índice hash paginado otimiza buscas pontuais (`PUT`, `GET`, `DELETE`) em $O(1)$ médio, não mantendo ordem lexicográfica/numérica entre chaves (recurso explicitamente fora do escopo desta edição).
-2. **Sem recuperação transacional após queda abrupta (*crash recovery*):** Caso o processo sofra interrupção abrupta de energia no meio de uma escrita entre `data.log` e `index.db`, não há *Write-Ahead Log* (WAL) de *replay* automático, embora o `VERIFY` detecte prontamente qualquer divergência ou truncamento resultante.
+1. **Ausência de varredura ordenada por intervalo (`SCAN`):** O índice hash paginado é voltado a operações pontuais. Com 512 buckets fixos, o custo aumenta conforme crescem as cadeias de *overflow*.
+2. **Sem recuperação transacional após queda abrupta (*crash recovery*):** A persistência é garantida após encerramento normal. Uma interrupção no meio de uma operação pode exigir análise dos arquivos persistentes.
 3. **Operação `DELETE` idempotente:** Remover uma chave inexistente retorna `{"status": "ok"}`, assegurando pós-condição de ausência da chave.
-4. **Compactação *stop-the-world*:** Durante a reescrita de compactação (acionada apenas após `>= 16 MB` de bytes obsoletos superando os bytes vivos), as operações aguardam a substituição atômica dos arquivos.
+4. **Compactação síncrona:** Quando há pelo menos 16 MiB de bytes obsoletos e eles superam os bytes vivos, as demais operações aguardam a compactação. A troca usa um *hard link* para preservar o log original enquanto o novo par é instalado. Se a instalação e a restauração falharem, o motor preserva `data.log.compact.bak` e bloqueia a reabertura até a conferência dos arquivos.

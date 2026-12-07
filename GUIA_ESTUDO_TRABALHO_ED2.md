@@ -131,7 +131,7 @@ A especificação nos deu liberdade para escolher a estrutura e justificá-la. A
 | **1. Busca Sequencial sem Índice** | Lê o `data.log` do começo ao fim em todo `GET`. | **Descartada:** Muito lenta ($O(N)$) quando o arquivo cresce. |
 | **2. Índice Hash todo na RAM (Bitcask)** | Guarda os textos no disco, mas mantém todas as chaves num `dict` na RAM. | **Descartada:** Viola a regra de *"datasets maiores que a RAM"* caso existam milhões de chaves sob pouca memória! |
 | **3. Árvore B+ em Disco** | Árvore balanceada de páginas em disco mantendo as chaves ordenadas. | **Descartada para este escopo:** Sua grande vantagem é fazer busca por intervalo (`SCAN`), que **não é requisito** deste trabalho. Em troca, exige algoritmos complexos de divisão e fusão de nós no `DELETE`, aumentando risco de bugs. |
-| **4. Tabela Hash Paginada em Disco (Nossa Escolha!)** | Divide o `index.db` em "gavetas" (*buckets*) fixas de **4 KB** no disco acessadas por função hash. | **Escolhida!** Acha qualquer chave em **$O(1)$ médio** (lendo só 1 página de 4 KB do disco), **gasta RAM constante** (nunca carrega o índice todo na memória) e é limpa, rápida e segura. |
+| **4. Tabela Hash Paginada em Disco** | Divide o índice em buckets acessados por função hash. | A busca começa na página de 4 KiB do bucket e segue para as páginas extras, quando existirem. |
 
 ---
 
@@ -145,7 +145,7 @@ O arquivo `index.db` é fatiado em páginas de **4096 bytes (4 KB)**:
 Dentro de cada página de 4096 bytes:
 * `24 bytes` ficam para o cabeçalho da página (assinatura, checksum `CRC32`, contador de fichas e ponteiro para página extra).
 * Sobram `4072 bytes`, onde cabem **exatamente 203 fichas de 20 bytes** (`203 × 20 = 4060 bytes`, mais `12 bytes` zerados de alinhamento).
-* Só nas 512 gavetas primárias (que ocupam apenas **2 MB** no disco), cabem **`512 × 203 = 103.936` chaves diferentes** sem precisar de nenhuma página extra!
+* As 512 páginas primárias ocupam **2 MiB** e têm **103.936 slots** ao todo. Um bucket precisa de uma página extra quando recebe sua 204ª chave, mesmo que outros buckets tenham slots livres.
 
 ---
 
@@ -209,30 +209,25 @@ Em muitas tabelas hash simples, quando você apaga um item, precisa deixar uma "
 ### 3.6 Compactação Automática (*Garbage Collection*)
 *"Mas se o `data.log` sempre escreve no final, e se alguém atualizar a mesma chave 100.000 vezes? O arquivo vai crescer para sempre?"*
 **Não!** Nós criamos uma rotina de **Compactação (`compact`)**:
-* Quando o espaço morto (`dead_bytes`) passa de **16 MB** e já é maior do que os dados vivos, o motor faz uma faxina automática:
-* Ele percorre o `index.db` lendo **1 página de 4 KB por vez** (sem gastar RAM!), copia **apenas os valores vivos atuais** para um `data.log.compact` novinho em folha, atualiza os endereços num `index.db.compact`, força a gravação física no disco (`fsync`) e troca os arquivos antigos pelos novos de uma só vez (`os.replace`). Todo o lixo desaparece!
+* Quando o espaço morto chega a **16 MiB** e supera os bytes vivos, o motor inicia a compactação.
+* O motor copia um valor vivo por vez para o log temporário, cria o índice com os novos endereços e chama `fsync` nos dois arquivos. Preserva o log original durante a troca e o restaura se a instalação do índice falhar.
 
-### 3.7 O que o `VERIFY` confere? (Auditoria em 3 Estágios com RAM Constante)
+### 3.7 O que o `VERIFY` confere?
 Quando o workload envia `{"op": "verify"}`, o nosso motor faz uma inspeção rigorosa em 3 etapas:
 1. **Inspeção completa do `data.log`:** Percorre o arquivo do byte 0 até o fim (lendo em pedaços pequenos de 64 KB para nunca estourar a RAM, mesmo num valor gigante). Confere assinatura mágica, se algum registro ficou cortado na metade, se todos os bytes são texto UTF-8 válido e se o `CRC32` de cada registro bate.
-2. **Inspeção completa do `index.db`:** Verifica o Superbloco e todas as páginas de 4 KB: confere `CRC32` de cada página, garante que não existe nenhum loop infinito (*ciclo*) nos ponteiros `next_page_id`, garante que nenhuma página ficou "órfã" perdida no arquivo, que não há chaves duplicadas e que toda chave está na gaveta matemática certa do `SplitMix64`.
+2. **Inspeção do índice:** Verifica CRC32, ciclos, páginas órfãs, chaves duplicadas e o bucket de cada chave. Usa um byte por página e guarda as chaves de um bucket por vez.
 3. **Cruzamento Índice ↔ Dados:** Para cada ficha ativa no `index.db`, vai até o `offset` apontado no `data.log` e confirma: *"Lá nesse endereço existe mesmo um registro `PUT` válido, com a mesma chave e o mesmo tamanho que o índice diz?"*. Se qualquer detalhe falhar, o `VERIFY` reporta `"status": "error"` explicando a corrupção encontrada!
 
 ---
 
-## Parte 4 — A Prova Real do Uso de Memória RAM (Os Resultados do Relatório)
+## Parte 4 — Medições de Memória do Relatório
 
-No `report.pdf` (Página 3), apresentamos os números reais medidos com `tracemalloc` em dois cenários (`scripts/benchmark_workloads.py`):
+O benchmark mede as alocações de memória do Python com `tracemalloc`. Os resultados atualizados ficam no `report.pdf`.
 
-* **Workload 1 (1.000 operações em 2 processos com reinicialização):**
-  * Tamanho do `data.log`: **`36,06 KB`**
-  * Pico de memória RAM gasta pelo motor: **`561,86 KB`** (~0,55 MB)
-* **Workload 2 (4.000 operações com textos grandes de até 8 KB):**
-  * Tamanho do `data.log`: **`6.919,93 KB`** (~6,9 MB — **192 vezes maior** que no Workload 1! Somando com os 2 MB do `index.db`, são quase **9 MB em disco**).
-  * Pico de memória RAM gasta pelo motor: **`575,01 KB`** (~0,56 MB)!
+* **Workload 1:** 1.000 operações em duas sessões no mesmo processo. O motor fecha os arquivos e reabre o mesmo diretório. O log fica com **36,06 KiB**.
+* **Workload 2:** 4.000 operações com valores de até 8 KiB. O log fica com **6.919,93 KiB**, cerca de **6,76 MiB**.
 
-**O que esse resultado prova para o professor?**
-Mesmo quando os dados no disco cresceram **192 vezes** (chegando a quase 9 MB), a memória RAM usada pelo programa continuou **congelada em ~0,56 MB** (menos de 7% do tamanho dos dados em disco!). Isso comprova na prática que o nosso motor **não mantém o dataset na RAM** e funciona perfeitamente em memória secundária real.
+O log cresce cerca de 192 vezes entre os workloads, enquanto o pico de alocações Python fica próximo nos dois casos.
 
 ---
 
@@ -278,7 +273,7 @@ Estrutura_de_Dados_2/
 Treine estas 7 respostas curtas com o Kayke — elas cobrem praticamente tudo o que costuma ser perguntado em bancas de Estrutura de Dados II:
 
 1. **"Qual estrutura de dados em memória secundária vocês escolheram e por quê?"**
-   > *"Escolhemos uma arquitetura com dois arquivos binários: uma **Tabela Hash Paginada em Disco (`index.db`)** com páginas fixas de 4 KB, combinada com um **Log de Dados Append-Only (`data.log`)**. Escolhemos Hash Paginado em vez de Árvore B+ porque o trabalho não exigia busca ordenada por intervalo (`SCAN`), e o Hash nos entrega `PUT`, `GET` e `DELETE` com complexidade média $O(1)$ em acessos a disco e código muito menos sujeito a falhas estruturais."*
+   > *"Escolhemos um índice hash paginado em disco e um log de valores. O hash identifica o bucket. O custo da operação depende do número de páginas daquele bucket."*
 
 2. **"Como vocês garantem que o motor funciona se o dataset for maior que a memória RAM?"**
    > *"Em três níveis: primeiro, a CLI processa o arquivo JSONL em **streaming** (lendo e respondendo uma linha por vez, sem carregar a entrada inteira). Segundo, os valores ficam só no `data.log` em disco. Terceiro, o índice **não** é carregado num dicionário em RAM: cada operação calcula a página pelo hash e lê apenas **uma página de 4 KB** do `index.db`. Nos nossos testes com `tracemalloc`, o arquivo em disco passou de quase 9 MB enquanto o pico de RAM do motor ficou estável em cerca de 575 KB."*
@@ -293,7 +288,7 @@ Treine estas 7 respostas curtas com o Kayke — elas cobrem praticamente tudo o 
    > *"Todos os metadados e dados são gravados imediatamente em formato binário Little-Endian com `struct` e `flush` nos arquivos `data.log` e `index.db`. Não usamos o `hash()` nativo do Python porque ele usa uma semente aleatória diferente a cada execução (`PYTHONHASHSEED`), o que faria o motor procurar a chave no bucket errado após reiniciar. Por isso implementamos o hash determinístico de 64 bits `SplitMix64`."*
 
 6. **"O que a operação `VERIFY` de vocês realmente verifica?"**
-   > *"Ela faz uma auditoria em 3 etapas usando RAM constante: (1) varre todo o `data.log` em blocos de 64 KB checando truncamento, UTF-8 válido e o checksum `CRC32` de cada registro; (2) varre todas as páginas do `index.db` validando o `CRC32` de cada página, ausência de ciclos ou páginas órfãs e se cada chave está no bucket certo; e (3) cruza os dois arquivos, conferindo se todo ponteiro ativo no `index.db` bate com um registro `PUT` válido daquela mesma chave no `data.log`."*
+   > *"O VERIFY lê o log em blocos de 64 KiB e confere truncamento, UTF-8 e CRC32. No índice, marca as páginas visitadas e guarda as chaves de um bucket por vez. Depois cruza os ponteiros com o log e confere as contagens."*
 
 7. **"Quais são as limitações conhecidas da arquitetura de vocês?"**
-   > *"Duas limitações conscientes de projeto: primeiro, como usamos índice Hash e não Árvore B+, não suportamos `SCAN` ordenado por faixa de chaves (que não era requisito). Segundo, não implementamos *Write-Ahead Log* para recuperação de queda brusca de energia no meio de uma escrita (*crash recovery*, também fora do escopo), embora o nosso `VERIFY` detecte qualquer corrupção ou truncamento caso isso ocorra."*
+   > *"Consultas ordenadas por intervalo e recuperação automática após queda de energia estão fora do escopo. A persistência foi validada após encerramento normal, inclusive em dois processos nos workloads públicos."*

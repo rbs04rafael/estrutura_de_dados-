@@ -370,11 +370,9 @@ def build_report(benchmarks: dict) -> bytes:
         "valores UTF-8 de tamanho variável por meio das operações PUT, GET, DELETE e VERIFY no protocolo JSONL."
     )
     pdf.paragraph(
-        "Para atender estritamente à restrição de operar sobre conjuntos de dados maiores que a memória RAM "
-        "disponível, o projeto descarta dicionários residentes em memória principal e divide a persistência em dois "
-        "arquivos binários cooperativos: um índice hash paginado em blocos fixos de 4 KB (index.db) e um registro "
-        "sequencial append-only de valores (data.log). Dessa forma, cada operação aloca apenas uma página de 4 KB "
-        "e o buffer da linha corrente, mantendo o consumo de RAM constante O(1)."
+        "O motor divide a persistência em um índice hash paginado em blocos de 4 KiB (index.db) e um log sequencial "
+        "de valores (data.log). As operações pontuais trabalham com a linha JSONL, o valor corrente e poucas páginas "
+        "do índice. O dataset permanece em disco, e VERIFY usa memória auxiliar para conferir a estrutura do índice."
     )
 
     _draw_architecture_diagram(pdf)
@@ -407,7 +405,7 @@ def build_report(benchmarks: dict) -> bytes:
         rows=[
             ["File Header (offset 0)", "32 B", "<8sIQQI", "magic (ED2DLOG\\x01), flags, active_records, dead_bytes, header_crc32"],
             ["Record Header (>= 32)", "20 B", "<IB3sQI", "record_crc32, type (1=PUT, 2=DEL), reserved(3B), key(u64), val_len(u32)"],
-            ["Record Payload", "N B", "UTF-8 bruto", "Bytes do valor codificado em UTF-8 (0 bytes em strings vazias ou DELETE)"],
+            ["Record Payload", "N B", "UTF-8 bruto", "Valor UTF-8 (0 bytes no DELETE ou na string vazia)"],
         ],
         col_widths=[108, 42, 72, CONTENT_W - 222],
     )
@@ -439,7 +437,7 @@ def build_report(benchmarks: dict) -> bytes:
         "página de overflow encadeada por next_page_id.",
     )
     pdf.bullet(
-        "Busca Pontual em O(1) Médio (GET):",
+        "Busca Pontual (GET):",
         "Calcula o bucket da chave, lê a página de 4 KB validando seu page_crc32 e localiza (record_offset, value_len). "
         "Com um único seek direto no data.log, lê o registro, confere o record_crc32 e retorna a string UTF-8 (ou "
         "status not_found caso a chave não conste na cadeia do bucket).",
@@ -452,38 +450,33 @@ def build_report(benchmarks: dict) -> bytes:
         "inserções. No data.log, anexa-se um registro compacto de auditoria (type=2) e contabiliza-se dead_bytes.",
     )
     pdf.bullet(
-        "Compactação Segura em Streaming (Garbage Collection):",
-        "Quando dead_bytes atinge o limiar configurável (16 MB por padrão) e supera os bytes ativos, a rotina compact() "
-        "percorre o índice página por página (4 KB por vez), copiando somente os registros vivos validados por CRC32 "
-        "para arquivos temporários (.compact), executa fsync() em ambos e realiza substituição atômica via os.replace().",
+        "Compactação do Log e do Índice:",
+        "Quando dead_bytes alcança 16 MiB e supera os bytes ativos, o motor copia um registro vivo por vez e executa "
+        "fsync() nos arquivos temporários. O log original é preservado por hard link até o novo índice ser instalado. "
+        "Se a instalação do índice falhar, o motor restaura o log original.",
     )
     pdf.bullet(
         "Auditoria Completa de Integridade (VERIFY):",
-        "Executa três estágios com memória constante O(1): (i) varredura sequencial do data.log em blocos de 64 KB "
-        "com decodificador UTF-8 incremental, detectando truncamentos ou bits corrompidos; (ii) inspeção completa de "
-        "todas as páginas do index.db validando page_crc32, ausência de ciclos, ausência de páginas órfãs e unicidade "
-        "de chaves por bucket; e (iii) verificação cruzada confirmando que cada slot ativo aponta para um registro PUT "
-        "íntegro no data.log com chave e comprimento idênticos.",
+        "Valida CRC32, UTF-8 e truncamento do log em blocos de 64 KiB. Para conferir ciclos, páginas órfãs e chaves "
+        "duplicadas no índice, usa um byte por página e guarda as chaves de um bucket por vez. A validação cruzada "
+        "confere se cada slot ativo aponta para o PUT vigente e concilia as contagens e os bytes do log.",
     )
 
     pdf.section_heading("4. Limitações Conhecidas e Decisões de Projeto")
     pdf.bullet(
         "1. Ausência de varredura ordenada por chaves (SCAN):",
-        "Por adotar tabela hash paginada em vez de Árvore B+, o motor otimiza operações pontuais PUT, GET e DELETE "
-        "com complexidade média O(1) em acessos a disco e menor complexidade estrutural, mas não suporta consultas por "
-        "intervalo ordenado (recurso explicitamente dispensado na especificação desta edição).",
+        "A tabela hash paginada atende a operações pontuais PUT, GET e DELETE. Consultas ordenadas por intervalo "
+        "estão fora do escopo desta edição.",
     )
     pdf.bullet(
         "2. Ausência de recuperação após falha abrupta (Crash Recovery / WAL):",
-        "O motor garante durabilidade completa em encerramentos normais (flush/close ao término do workload e fsync na "
-        "compactação). Caso ocorra queda de energia exatamente entre a escrita no data.log e a atualização do index.db, "
-        "não há replay automático por Write-Ahead Log, mas o comando VERIFY identifica qualquer inconsistência gerada.",
+        "O motor persiste os dados após encerramento normal. Uma interrupção entre escritas pode exigir análise dos "
+        "arquivos. Se uma compactação deixar uma reserva pendente, o motor bloqueia a reabertura.",
     )
     pdf.bullet(
-        "3. Número fixo de buckets primários por instância (512 páginas = 2 MB):",
-        "Com 203 slots por página, os 512 buckets primários acomodam 103.936 chaves ativas com exatamente 1 leitura de "
-        "página por busca (zero overflow). Acima de centenas de milhares de chaves, as cadeias de overflow crescem "
-        "linearmente O(N / 103.936), permanecendo funcionais e com uso constante de RAM.",
+        "3. Número fixo de buckets primários por instância (512 páginas = 2 MiB):",
+        "Cada bucket aceita 203 entradas na primeira página. O overflow começa quando qualquer bucket enche. "
+        "O custo das buscas depende do comprimento dessa cadeia.",
     )
     pdf.bullet(
         "4. Semântica idempotente de DELETE:",
@@ -508,14 +501,14 @@ def build_report(benchmarks: dict) -> bytes:
     w2 = benchmarks["workload_2"]
 
     pdf.bullet(
-        "Workload 1 — Persistência e Mutação Mista (1.000 operações em 2 processos):",
-        "Sessão A executa 400 inserções PUT, 150 sobrescritas maiores, 99 remoções DELETE e 1 VERIFY; o processo é "
-        "encerrado e a Sessão B reabre o mesmo diretório executando 300 buscas GET (201 acertos + 99 not_found), "
+        "Workload 1 — Persistência e Mutação Mista (1.000 operações em 2 sessões):",
+        "A sessão A executa 400 inserções, 150 sobrescritas, 99 remoções e 1 VERIFY. O motor fecha os arquivos e a "
+        "sessão B reabre o diretório no mesmo processo, executando 300 buscas GET (201 acertos + 99 not_found), "
         "49 reinserções de chaves removidas e 1 VERIFY final.",
     )
     pdf.bullet(
-        "Workload 2 — Volume Variável (64 B a 8 KB) e Prova de Limite de RAM (4.000 operações):",
-        "Insere 2.500 chaves com payloads alternados de 64 B, 512 B, 2 KB e 8 KB (~6,9 MB de dados brutos), seguidos de "
+        "Workload 2 — Valores de Tamanho Variável (64 B a 8 KiB, 4.000 operações):",
+        "Insere 2.500 chaves com valores de 64 B, 512 B, 2 KiB e 8 KiB, seguidos de "
         "500 sobrescritas, 499 remoções, 500 leituras GET e auditoria completa VERIFY.",
     )
 
@@ -523,23 +516,21 @@ def build_report(benchmarks: dict) -> bytes:
     pdf.draw_table(
         headers=["Métrica Avaliada", "Workload 1 (Misto / Restart)", "Workload 2 (Volume Variável)"],
         rows=[
-            ["Total de operações JSONL", f"{w1['total_ops']} ops (2 processos)", f"{w2['total_ops']} ops (valores até 8 KB)"],
+            ["Total de operações JSONL", f"{w1['total_ops']} ops (2 sessões)", f"{w2['total_ops']} ops (valores até 8 KiB)"],
             ["Tempo total de execução", f"{w1['elapsed_ms']:.2f} ms", f"{w2['elapsed_ms']:.2f} ms"],
             ["Vazão média (Throughput)", f"{w1['throughput_ops_sec']:.1f} ops/s", f"{w2['throughput_ops_sec']:.1f} ops/s"],
-            ["Tamanho final do data.log", f"{w1['data_log_kb']:.2f} KB", f"{w2['data_log_kb']:.2f} KB (~6,76 MiB)"],
-            ["Tamanho final do index.db", f"{w1['index_db_kb']:.2f} KB (513 págs.)", f"{w2['index_db_kb']:.2f} KB (513 págs.)"],
-            ["Pico de memória RAM (tracemalloc)", f"{w1['peak_ram_kb']:.2f} KB", f"{w2['peak_ram_kb']:.2f} KB (< 0,58 MiB)"],
+            ["Tamanho final do data.log", f"{w1['data_log_kb']:.2f} KiB", f"{w2['data_log_kb']:.2f} KiB"],
+            ["Tamanho final do index.db", f"{w1['index_db_kb']:.2f} KiB", f"{w2['index_db_kb']:.2f} KiB"],
+            ["Pico de alocação (tracemalloc)", f"{w1['peak_ram_kb']:.2f} KiB", f"{w2['peak_ram_kb']:.2f} KiB"],
             ["Auditoria final VERIFY", w1["verify_status"], w2["verify_status"]],
         ],
         col_widths=[165, 168, CONTENT_W - 333],
     )
 
     pdf.paragraph(
-        f"Análise dos resultados: Embora o arquivo data.log tenha crescido cerca de 192 vezes do Workload 1 "
-        f"({w1['data_log_kb']:.2f} KB) para o Workload 2 ({w2['data_log_kb']:.2f} KB, somando quase 9 MB em disco junto "
-        f"ao índice), o pico de memória RAM no interpretador permaneceu praticamente invariável ({w1['peak_ram_kb']:.2f} KB "
-        f"vs. {w2['peak_ram_kb']:.2f} KB). Isso comprova empiricamente que o motor opera em memória secundária real sem "
-        f"reter o dataset em RAM."
+        f"O log do Workload 2 ficou cerca de {w2['data_log_kb'] / w1['data_log_kb']:.0f} vezes maior que o do Workload 1. "
+        f"O pico de alocações Python ficou próximo nos dois casos ({w1['peak_ram_kb']:.2f} KiB e "
+        f"{w2['peak_ram_kb']:.2f} KiB), em linha com o processamento do dataset em disco."
     )
 
     pdf.section_heading("6. Contribuição Individual dos Integrantes")

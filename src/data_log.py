@@ -26,7 +26,7 @@ from src.errors import CorruptionError, StorageIOError, ValidationError
 
 
 class DataLog:
-    """Manipula registros chave-valor de tamanho variável em `data.log` com RAM O(1)."""
+    """Manipula registros de tamanho variável em `data.log`, um por vez."""
 
     def __init__(self, path: Path) -> None:
         self.path = path

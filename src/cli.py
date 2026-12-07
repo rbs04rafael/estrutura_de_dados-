@@ -10,7 +10,23 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.constants import (
+    DATA_LOG_BACKUP_FILENAME,
+    DATA_LOG_COMPACT_FILENAME,
+    DATA_LOG_FILENAME,
+    HASH_INDEX_COMPACT_FILENAME,
+    HASH_INDEX_FILENAME,
+)
 from src.protocol import process_jsonl_stream
+
+
+def _same_path(first: Path, second: Path) -> bool:
+    if first.resolve() == second.resolve():
+        return True
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,11 +67,26 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        if output_path.parent:
-            output_path.parent.mkdir(parents=True, exist_ok=True)
+        storage_names = (
+            DATA_LOG_FILENAME,
+            HASH_INDEX_FILENAME,
+            DATA_LOG_COMPACT_FILENAME,
+            HASH_INDEX_COMPACT_FILENAME,
+            DATA_LOG_BACKUP_FILENAME,
+        )
+        protected_paths = (input_path, data_dir, *(data_dir / name for name in storage_names))
+        for path in protected_paths:
+            if _same_path(output_path, path):
+                print(
+                    f"ERRO: --output aponta para a entrada ou para um caminho reservado: '{path}'.",
+                    file=sys.stderr,
+                )
+                return 2
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
         with (
-            input_path.open("r", encoding="utf-8") as fin,
+            input_path.open("r", encoding="utf-8-sig", errors="surrogateescape") as fin,
             output_path.open("w", encoding="utf-8", newline="\n") as fout,
         ):
             process_jsonl_stream(data_dir=data_dir, input_stream=fin, output_stream=fout)

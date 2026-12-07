@@ -7,10 +7,13 @@ from pathlib import Path
 from types import TracebackType
 
 from src.constants import (
+    DATA_LOG_BACKUP_FILENAME,
+    DATA_LOG_COMPACT_FILENAME,
     DATA_LOG_FILENAME,
     DATA_LOG_HEADER_SIZE,
     DEFAULT_COMPACTION_MIN_DEAD_BYTES,
     DEFAULT_NUM_BUCKETS,
+    HASH_INDEX_COMPACT_FILENAME,
     HASH_INDEX_FILENAME,
     RECORD_TYPE_DELETE,
     RECORD_TYPE_PUT,
@@ -31,7 +34,6 @@ class StorageEngine:
         compaction_min_dead_bytes: int = DEFAULT_COMPACTION_MIN_DEAD_BYTES,
     ) -> None:
         self.data_dir = Path(data_dir)
-        self._num_buckets = num_buckets
         self.compaction_min_dead_bytes = compaction_min_dead_bytes
 
         try:
@@ -43,17 +45,44 @@ class StorageEngine:
 
         self.data_log_path = self.data_dir / DATA_LOG_FILENAME
         self.hash_index_path = self.data_dir / HASH_INDEX_FILENAME
+        self._backup_log_path = self.data_dir / DATA_LOG_BACKUP_FILENAME
+        self._check_no_compaction_backup()
 
-        log_has_data = self.data_log_path.exists() and self.data_log_path.stat().st_size > 0
-        idx_has_data = self.hash_index_path.exists() and self.hash_index_path.stat().st_size > 0
-        if log_has_data != idx_has_data:
-            missing = HASH_INDEX_FILENAME if log_has_data else DATA_LOG_FILENAME
+        missing_files = []
+        for path in (self.data_log_path, self.hash_index_path):
+            try:
+                size = path.stat().st_size
+            except FileNotFoundError:
+                if path.is_symlink():
+                    raise CorruptionError(f"Arquivo persistente '{path.name}' aponta para um caminho ausente.")
+                missing_files.append(path.name)
+                continue
+            except OSError as exc:
+                raise StorageIOError(f"Falha ao consultar arquivo persistente '{path}': {exc}") from exc
+            if size == 0:
+                raise CorruptionError(f"Arquivo persistente '{path.name}' está vazio.")
+        if len(missing_files) == 1:
             raise CorruptionError(
-                f"Diretório de dados inconsistente: arquivo '{missing}' ausente ou vazio."
+                f"Diretório de dados inconsistente: arquivo '{missing_files[0]}' ausente."
             )
 
         self.data_log: DataLog | None = None
         self.hash_index: HashIndex | None = None
+        self._open_files(num_buckets)
+
+    def _check_no_compaction_backup(self) -> None:
+        try:
+            self._backup_log_path.lstat()
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise StorageIOError(f"Falha ao consultar reserva da compactação: {exc}") from exc
+        raise CorruptionError(
+            f"Reserva de uma compactação anterior encontrada em '{self._backup_log_path}'. "
+            "Verifique os arquivos de dados antes de continuar."
+        )
+
+    def _open_files(self, num_buckets: int) -> None:
         try:
             self.data_log = DataLog(self.data_log_path)
             self.hash_index = HashIndex(self.hash_index_path, num_buckets=num_buckets)
@@ -204,12 +233,13 @@ class StorageEngine:
             self.compact()
 
     def compact(self) -> None:
-        """Compacta `data.log` e `index.db` removendo espaço obsoleto com RAM constante O(1)."""
+        """Compacta o log e o índice copiando um registro vivo por vez."""
         data_log, hash_index = self._require_open()
         num_buckets = hash_index.num_buckets
+        self._check_no_compaction_backup()
 
-        tmp_log_path = self.data_dir / f"{DATA_LOG_FILENAME}.compact"
-        tmp_idx_path = self.data_dir / f"{HASH_INDEX_FILENAME}.compact"
+        tmp_log_path = self.data_dir / DATA_LOG_COMPACT_FILENAME
+        tmp_idx_path = self.data_dir / HASH_INDEX_COMPACT_FILENAME
         for stale in (tmp_log_path, tmp_idx_path):
             if stale.exists():
                 try:
@@ -249,16 +279,41 @@ class StorageEngine:
                     stale.unlink(missing_ok=True)
             raise
 
-        # Fecha arquivos atuais antes de os.replace (obrigatório no Windows e seguro no Linux)
+        self._install_compacted_files(tmp_log_path, tmp_idx_path, num_buckets)
+
+    def _install_compacted_files(self, tmp_log: Path, tmp_index: Path, num_buckets: int) -> None:
+        # O índice original permanece disponível até a última substituição.
         self.close()
         try:
-            os.replace(tmp_log_path, self.data_log_path)
-            os.replace(tmp_idx_path, self.hash_index_path)
+            os.link(self.data_log_path, self._backup_log_path)
         except OSError as exc:
-            raise StorageIOError(f"Falha ao substituir arquivos compactados: {exc}") from exc
+            self._open_files(num_buckets)
+            raise StorageIOError(f"Falha ao preservar o log original antes da compactação: {exc}") from exc
 
-        self.data_log = DataLog(self.data_log_path)
-        self.hash_index = HashIndex(self.hash_index_path, num_buckets=num_buckets)
+        log_replaced = False
+        try:
+            os.replace(tmp_log, self.data_log_path)
+            log_replaced = True
+            os.replace(tmp_index, self.hash_index_path)
+        except OSError as exc:
+            try:
+                if log_replaced:
+                    os.replace(self._backup_log_path, self.data_log_path)
+                else:
+                    self._backup_log_path.unlink()
+            except OSError as rollback_error:
+                raise StorageIOError(
+                    f"Falha na compactação ({exc}) e na restauração do log ({rollback_error}). "
+                    f"A reserva original foi mantida em '{self._backup_log_path}'."
+                ) from rollback_error
+            self._open_files(num_buckets)
+            raise StorageIOError(f"Falha na compactação. Arquivos originais preservados: {exc}") from exc
+
+        self._open_files(num_buckets)
+        try:
+            self._backup_log_path.unlink()
+        except OSError as exc:
+            raise StorageIOError(f"Compactação concluída, mas a reserva não pôde ser removida: {exc}") from exc
 
     def close(self) -> None:
         """Fecha ambos os descritores de arquivo com segurança."""

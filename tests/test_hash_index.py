@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.constants import MAX_UINT64, PAGE_SIZE, SLOTS_PER_PAGE
 from src.errors import CorruptionError
