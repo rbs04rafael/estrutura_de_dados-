@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from src.constants import DATA_LOG_FILENAME, HASH_INDEX_FILENAME, MAX_UINT64, PAGE_SIZE
+from src.data_log import DataLog
 from src.engine import StorageEngine
 from src.errors import CorruptionError, ValidationError
 
@@ -128,6 +129,56 @@ class EnginePersistenceAndVerifyTests(unittest.TestCase):
 
             with self.assertRaises(ValidationError):
                 eng.put(10, 12345)  # type: ignore[arg-type]
+
+    def test_verify_detects_mid_write_crash_windows_and_stale_pointers(self) -> None:
+        # Subcaso A: queda logo após append_put no data.log antes de atualizar index.db
+        dir_a = Path(self._tmp.name) / "crash_a"
+        with StorageEngine(dir_a, num_buckets=4) as eng:
+            eng.put(1, "v1")
+            assert eng.data_log is not None
+            eng.data_log.append_put(2, "orfao-pos-queda")
+        with StorageEngine(dir_a, num_buckets=4) as eng_reopen:
+            with self.assertRaises(CorruptionError):
+                eng_reopen.verify()
+
+        # Subcaso B: queda em sobrescrita logo após hash_index.upsert sem data_log.update_stats
+        dir_b = Path(self._tmp.name) / "crash_b"
+        with StorageEngine(dir_b, num_buckets=4) as eng:
+            eng.put(1, "valor-inicial")
+            assert eng.data_log is not None and eng.hash_index is not None
+            off, vlen = eng.data_log.append_put(1, "sobrescrito-sem-update-stats")
+            eng.hash_index.upsert(1, off, vlen)
+        with StorageEngine(dir_b, num_buckets=4) as eng_reopen:
+            with self.assertRaises(CorruptionError):
+                eng_reopen.verify()
+
+        # Subcaso C1: índice apontando para PUT antigo já sobrescrito (mesmo com dead_bytes forjado)
+        dir_c1 = Path(self._tmp.name) / "crash_c1"
+        with StorageEngine(dir_c1, num_buckets=4) as eng:
+            eng.put(10, "antigo")
+            assert eng.data_log is not None
+            _off, new_len = eng.data_log.append_put(10, "novo-nao-indexado")
+            eng.data_log.update_stats(
+                active_records=1,
+                dead_bytes=DataLog.record_disk_size(new_len),
+            )
+        with StorageEngine(dir_c1, num_buckets=4) as eng_reopen:
+            with self.assertRaises(CorruptionError):
+                eng_reopen.verify()
+
+        # Subcaso C2: índice apontando para PUT anterior a um registro DELETE já gravado no log
+        dir_c2 = Path(self._tmp.name) / "crash_c2"
+        with StorageEngine(dir_c2, num_buckets=4) as eng:
+            eng.put(20, "sera-removido")
+            assert eng.data_log is not None
+            eng.data_log.append_delete(20)
+            eng.data_log.update_stats(
+                active_records=1,
+                dead_bytes=DataLog.record_disk_size(0),
+            )
+        with StorageEngine(dir_c2, num_buckets=4) as eng_reopen:
+            with self.assertRaises(CorruptionError):
+                eng_reopen.verify()
 
 
 if __name__ == "__main__":

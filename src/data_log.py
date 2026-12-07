@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import os
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
@@ -292,7 +293,10 @@ class DataLog:
         if (crc & 0xFFFFFFFF) != stored_crc:
             raise CorruptionError(f"CRC32 corrompido no registro em offset {offset}.")
 
-    def verify_sequential_scan(self) -> tuple[int, int]:
+    def verify_sequential_scan(
+        self,
+        on_record: Callable[[int, int, int, int], None] | None = None,
+    ) -> tuple[int, int]:
         """Varre todo o `data.log` do início ao fim com RAM O(1), validando cabeçalho, registros, CRC32 e UTF-8.
 
         Retorna `(put_records_count, delete_records_count)`.
@@ -312,7 +316,7 @@ class DataLog:
             raw_header = self.fp.read(RECORD_HEADER_SIZE)
             (stored_crc,) = RECORD_CRC_STRUCT.unpack(raw_header[: RECORD_CRC_STRUCT.size])
             body = raw_header[RECORD_CRC_STRUCT.size :]
-            record_type, reserved, _key, value_len = RECORD_BODY_STRUCT.unpack(body)
+            record_type, reserved, key, value_len = RECORD_BODY_STRUCT.unpack(body)
 
             if reserved != b"\x00\x00\x00":
                 raise CorruptionError(f"Campo reservado corrompido em offset {offset}.")
@@ -350,6 +354,9 @@ class DataLog:
                 raise CorruptionError(
                     f"CRC32 inválido durante varredura do data.log em offset {offset}."
                 )
+
+            if on_record is not None:
+                on_record(offset, record_type, key, value_len)
 
             if record_type == RECORD_TYPE_PUT:
                 put_count += 1

@@ -125,6 +125,72 @@ class ProtocolAndMemoryTests(unittest.TestCase):
         # Pico de memória no Python permanece < 1 MiB (bem menor que os > 6 MiB em disco!)
         self.assertLess(peak_bytes, 1024 * 1024)
 
+    def test_extreme_json_integers_and_lone_surrogates_never_crash(self) -> None:
+        in_path = self.base / "extreme_protocol.jsonl"
+        out_path = self.base / "extreme_protocol.out.jsonl"
+        huge_int = "9" * 5000
+        lines = [
+            '{"id": 1, "op": "put", "key": 10, "value": "intacto"}',
+            f'{{"id": 2, "op": "get", "key": {huge_int}}}',
+            f'{{"id": {huge_int}, "op": "get", "key": 10}}',
+            '{"id": "\\ud800", "op": "get", "key": 10}',
+            '{"id": 5, "op": "bad_\\ud800_op"}',
+            '{"id": 6, "op": "put", "key": 10, "value": "\\udfff"}',
+            '{"id": 7, "op": "get", "key": 10}',
+            '{"id": 8, "op": "verify"}',
+        ]
+        in_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        rc = cli_main(
+            ["--data-dir", str(self.data_dir), "--input", str(in_path), "--output", str(out_path)]
+        )
+        self.assertEqual(rc, 0)
+
+        resps = [json.loads(ln) for ln in out_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(resps), len(lines))
+        self.assertEqual(resps[0], {"id": 1, "status": "ok"})
+        for idx in (1, 2, 3):
+            self.assertIsNone(resps[idx]["id"])
+            self.assertEqual(resps[idx]["status"], "error")
+        self.assertEqual(resps[4]["id"], 5)
+        self.assertEqual(resps[4]["status"], "error")
+        self.assertEqual(resps[5]["id"], 6)
+        self.assertEqual(resps[5]["status"], "error")
+        self.assertEqual(resps[6], {"id": 7, "status": "ok", "value": "intacto"})
+        self.assertEqual(resps[7], {"id": 8, "status": "ok"})
+
+    def test_unicode_line_separators_compatible_with_splitlines_verifier(self) -> None:
+        in_path = self.base / "unicode_ls.jsonl"
+        out_path = self.base / "unicode_ls.out.jsonl"
+        tricky_value = "linha1\u2028linha2\u2029linha3\u0085fim\\u2028literal 🚀"
+
+        req_lines = [
+            json.dumps({"id": 1, "op": "put", "key": 42, "value": tricky_value}),
+            json.dumps({"id": 2, "op": "get", "key": 42}),
+            json.dumps({"id": 3, "op": "verify"}),
+        ]
+        in_path.write_text("\n".join(req_lines) + "\n", encoding="utf-8")
+
+        rc = cli_main(
+            ["--data-dir", str(self.data_dir), "--input", str(in_path), "--output", str(out_path)]
+        )
+        self.assertEqual(rc, 0)
+
+        # Valida usando exatamente str.splitlines() como o verificador oficial check_results.py
+        split_rows = [
+            json.loads(raw_line)
+            for raw_line in out_path.read_text(encoding="utf-8").splitlines()
+            if raw_line.strip()
+        ]
+        self.assertEqual(
+            split_rows,
+            [
+                {"id": 1, "status": "ok"},
+                {"id": 2, "status": "ok", "value": tricky_value},
+                {"id": 3, "status": "ok"},
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

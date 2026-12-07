@@ -11,18 +11,36 @@ from src.errors import StorageEngineError
 from src.hash_utils import validate_uint64_key
 
 
+def _is_valid_utf8(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 def _extract_safe_id(payload: dict[str, Any]) -> int | str | None:
     raw_id = payload.get("id")
     if isinstance(raw_id, bool):
         return None
-    if isinstance(raw_id, (int, str)):
+    if isinstance(raw_id, int):
+        return raw_id
+    if isinstance(raw_id, str) and _is_valid_utf8(raw_id):
         return raw_id
     return None
 
 
 def serialize_response(response: dict[str, Any]) -> str:
     """Serializa um dicionário de resposta em uma única linha JSON compacta UTF-8."""
-    return json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+    raw = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+    raw = (
+        raw.replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+        .replace("\u0085", "\\u0085")
+    )
+    if not _is_valid_utf8(raw):
+        raw = raw.encode("utf-8", errors="backslashreplace").decode("utf-8")
+    return raw
 
 
 def execute_operation(
@@ -43,7 +61,7 @@ def execute_operation(
         }
 
     raw_op = payload.get("op")
-    if not isinstance(raw_op, str) or not raw_op.strip():
+    if not isinstance(raw_op, str) or not raw_op.strip() or not _is_valid_utf8(raw_op):
         return {
             "id": req_id,
             "status": "error",
@@ -138,11 +156,12 @@ def process_jsonl_stream(
             processed += 1
             try:
                 parsed = json.loads(raw_line)
-            except json.JSONDecodeError as exc:
+            except (json.JSONDecodeError, ValueError, RecursionError) as exc:
+                detail = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
                 resp = {
                     "id": None,
                     "status": "error",
-                    "message": f"JSON malformado: {exc.msg}",
+                    "message": f"JSON malformado: {detail}",
                 }
                 output_stream.write(serialize_response(resp) + "\n")
                 continue

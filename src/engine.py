@@ -12,6 +12,8 @@ from src.constants import (
     DEFAULT_COMPACTION_MIN_DEAD_BYTES,
     DEFAULT_NUM_BUCKETS,
     HASH_INDEX_FILENAME,
+    RECORD_TYPE_DELETE,
+    RECORD_TYPE_PUT,
 )
 from src.data_log import DataLog
 from src.errors import CorruptionError, StorageIOError, ValidationError
@@ -129,8 +131,35 @@ class StorageEngine:
         """Verifica integridade completa de `data.log`, `index.db` e referências cruzadas."""
         data_log, hash_index = self._require_open()
 
-        put_count, _delete_count = data_log.verify_sequential_scan()
         active_in_index = hash_index.verify_structure()
+        matched_active_records = 0
+
+        def _check_log_record(offset: int, record_type: int, key: int, value_len: int) -> None:
+            nonlocal matched_active_records
+            loc = hash_index.lookup(key)
+            if record_type == RECORD_TYPE_PUT:
+                if loc is not None:
+                    idx_offset, idx_len = loc
+                    if idx_offset < offset:
+                        raise CorruptionError(
+                            f"Índice aponta chave {key} para registro PUT obsoleto "
+                            f"(offset={idx_offset} < {offset})."
+                        )
+                    if idx_offset == offset:
+                        if idx_len != value_len:
+                            raise CorruptionError(
+                                f"Divergência de tamanho para chave {key} em offset {offset}: "
+                                f"índice={idx_len}, log={value_len}."
+                            )
+                        matched_active_records += 1
+            elif record_type == RECORD_TYPE_DELETE:
+                if loc is not None and loc[0] <= offset:
+                    raise CorruptionError(
+                        f"Índice aponta chave {key} para registro anterior a DELETE "
+                        f"(offset={loc[0]} <= delete em {offset})."
+                    )
+
+        put_count, _delete_count = data_log.verify_sequential_scan(on_record=_check_log_record)
 
         if data_log.active_records != active_in_index:
             raise CorruptionError(
@@ -140,12 +169,27 @@ class StorageEngine:
             raise CorruptionError(
                 f"Índice possui mais chaves ativas ({active_in_index}) do que registros PUT no log ({put_count})."
             )
+        if matched_active_records != active_in_index:
+            raise CorruptionError(
+                f"Nem todas as entradas do índice coincidem com fronteiras válidas de registros PUT no data.log "
+                f"(encontradas={matched_active_records}, esperadas={active_in_index})."
+            )
 
+        live_bytes_in_index = 0
         for key, record_offset, value_len in hash_index.iter_all_entries():
             data_log.verify_record_at(
                 record_offset,
                 expected_key=key,
                 expected_len=value_len,
+            )
+            live_bytes_in_index += DataLog.record_disk_size(value_len)
+
+        expected_log_size = DATA_LOG_HEADER_SIZE + live_bytes_in_index + data_log.dead_bytes
+        actual_log_size = data_log.file_size()
+        if expected_log_size != actual_log_size:
+            raise CorruptionError(
+                f"Inconsistência de tamanho/dead_bytes no data.log: esperado {expected_log_size} bytes "
+                f"(cabeçalho + ativos + dead_bytes), encontrado {actual_log_size} bytes."
             )
 
     def _maybe_compact(self) -> None:
