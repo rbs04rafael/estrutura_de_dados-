@@ -1,15 +1,16 @@
 # Persistent Storage Engine — Estrutura de Dados II (UFRRJ)
 
-Implementação de um mecanismo de armazenamento persistente chave-valor (*Persistent Storage Engine*) em memória secundária para o desafio semestral da disciplina **Estrutura de Dados II**.
+Implementação de um mecanismo de armazenamento persistente chave-valor (*Persistent Storage Engine*) em memória secundária para a disciplina **Estrutura de Dados II**.
 
 ---
 
 ## 1. Identificação do Grupo
 
-- **Grupo:** `XX` *(quando o número for divulgado, basta rodar `python scripts/package_submission.py --grupo NUMERO`)*
 - **Integrantes:**
   - **Rafael Barbosa da Silva** — Matrícula: `20240014320`
   - **Kayke Santana Barros** — Matrícula: `20240013735`
+
+  - **github** — `https://github.com/rbs04rafael/estrutura_de_dados-.git`
 
 ---
 
